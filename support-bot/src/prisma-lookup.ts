@@ -5,7 +5,7 @@ import { formatDecimal, parseDecimal } from '../../src/domain/shared/decimal-str
 import type { Prisma } from '../../src/database/generated/client.js';
 import type { PrismaClient } from '../../src/database/prisma.js';
 import {
-  SUPPORT_LIST_LIMIT,
+  SUPPORT_PAGE_SIZE,
   type LookupHits,
   type SupportExchange,
   type SupportLookup,
@@ -34,29 +34,39 @@ export class PrismaSupportLookup implements SupportLookup {
     return this.oneOrMany(rows.map((row) => row.id));
   }
 
-  async findByUsername(username: string): Promise<UsernameHits> {
+  async findByUsername(username: string, page = 0): Promise<UsernameHits> {
     const users = await this.prisma.user.findMany({
       where: { username: { equals: username, mode: 'insensitive' } },
       select: { id: true },
     });
     if (users.length === 0) return { kind: 'none' };
-    return this.listByUserIds(users.map((user) => user.id));
+    return this.listByUserIds(
+      users.map((user) => user.id),
+      page,
+    );
   }
 
-  async findByTelegramId(telegramId: string): Promise<UsernameHits> {
+  async findByTelegramId(telegramId: string, page = 0): Promise<UsernameHits> {
     const user = await this.prisma.user.findUnique({
       where: { telegramId: BigInt(telegramId) },
       select: { id: true },
     });
     if (user === null) return { kind: 'none' };
-    return this.listByUserIds([user.id]);
+    return this.listByUserIds([user.id], page);
   }
 
-  private async listByUserIds(userIds: readonly string[]): Promise<UsernameHits> {
+  private async listByUserIds(userIds: readonly string[], page: number): Promise<UsernameHits> {
+    const where = { userId: { in: [...userIds] } };
+    const total = await this.prisma.exchange.count({ where });
+    if (total === 0) return { kind: 'empty' };
+    const pageCount = Math.ceil(total / SUPPORT_PAGE_SIZE);
+    const requested = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 9999) : 0;
+    const current = Math.min(requested, pageCount - 1);
     const rows = await this.prisma.exchange.findMany({
-      where: { userId: { in: [...userIds] } },
-      orderBy: { createdAt: 'desc' },
-      take: SUPPORT_LIST_LIMIT + 1,
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: current * SUPPORT_PAGE_SIZE,
+      take: SUPPORT_PAGE_SIZE,
       select: {
         id: true,
         fromCurrency: true,
@@ -72,8 +82,9 @@ export class PrismaSupportLookup implements SupportLookup {
     if (rows.length === 0) return { kind: 'empty' };
     return {
       kind: 'list',
-      truncated: rows.length > SUPPORT_LIST_LIMIT,
-      exchanges: rows.slice(0, SUPPORT_LIST_LIMIT).map((row) => ({
+      page: current,
+      pageCount,
+      exchanges: rows.map((row) => ({
         id: row.id,
         fromCurrency: row.fromCurrency,
         fromNetwork: row.fromNetwork,

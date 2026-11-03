@@ -11,7 +11,7 @@ export type CallbackAction =
   | { readonly kind: 'menu' }
   | { readonly kind: 'new' }
   | { readonly kind: 'receive' }
-  | { readonly kind: 'list' }
+  | { readonly kind: 'list'; readonly page: number }
   | { readonly kind: 'resume_address' }
   | { readonly kind: 'drop_address' }
   | { readonly kind: 'help' }
@@ -41,7 +41,7 @@ const SIMPLE: Readonly<Record<string, CallbackAction>> = {
   'm:menu': { kind: 'menu' },
   'm:new': { kind: 'new' },
   'm:rcv': { kind: 'receive' },
-  'm:list': { kind: 'list' },
+  'm:list': { kind: 'list', page: 0 },
   'm:go': { kind: 'resume_address' },
   'm:xa': { kind: 'drop_address' },
   'm:help': { kind: 'help' },
@@ -64,6 +64,7 @@ const SIMPLE: Readonly<Record<string, CallbackAction>> = {
 const CURRENCY_PATTERN = new RegExp(`^([ft]):(${CODE}):(${CODE})$`);
 const TICKER_PATTERN = new RegExp(`^([ft]):(${CODE})$`);
 const EXCHANGE_PATTERN = new RegExp(`^([opcxdqk]):(${UUID})$`);
+const LIST_PAGE_PATTERN = /^l:(\d{1,4})$/;
 
 const EXCHANGE_KINDS = {
   o: 'open',
@@ -97,6 +98,12 @@ export function parseCallbackData(data: string): CallbackAction | undefined {
     return { kind: 'ticker', side: prefix === 'f' ? 'from' : 'to', ticker };
   }
 
+  const listPage = LIST_PAGE_PATTERN.exec(data);
+  if (listPage?.[1] !== undefined) {
+    const page = Number.parseInt(listPage[1], 10);
+    if (Number.isSafeInteger(page)) return { kind: 'list', page };
+  }
+
   const exchange = EXCHANGE_PATTERN.exec(data);
   if (exchange) {
     const [, prefix = '', exchangeId = ''] = exchange;
@@ -120,6 +127,12 @@ export const callbackData = {
   newExchange: 'm:new',
   receive: 'm:rcv',
   list: 'm:list',
+  listPage: (page: number): string => {
+    if (!Number.isInteger(page) || page < 0 || page > 9999) {
+      throw new Error('exchange list page is out of range');
+    }
+    return checked(`l:${String(page)}`);
+  },
   resumeAddress: 'm:go',
   dropAddress: 'm:xa',
   help: 'm:help',

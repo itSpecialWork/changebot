@@ -274,4 +274,21 @@ describe('getForUser и listForUser', () => {
     await expect(service.getForUser('u2', own.id)).rejects.toBeInstanceOf(ExchangeNotFoundError);
     expect((await service.listForUser('u1', 10)).map((e) => e.id)).toEqual([own.id]);
   });
+
+  it('вторая страница не включает более новый и чужой обмен', async () => {
+    const older = await draft('u1', 'r1');
+    const newer = await draft('u1', 'r2');
+    await draft('u2', 'r3');
+    const olderRow = repository.rows.get(older.id);
+    const newerRow = repository.rows.get(newer.id);
+    if (olderRow === undefined || newerRow === undefined) throw new Error('draft missing');
+    repository.rows.set(older.id, { ...olderRow, createdAt: new Date('2026-01-01T00:00:00Z') });
+    repository.rows.set(newer.id, { ...newerRow, createdAt: new Date('2026-01-02T00:00:00Z') });
+
+    expect(await service.countForUser('u1')).toBe(2);
+    expect(await service.countForUser('missing')).toBe(0);
+    expect((await service.listForUser('u1', 1, 0)).map((item) => item.id)).toEqual([newer.id]);
+    expect((await service.listForUser('u1', 1, 1)).map((item) => item.id)).toEqual([older.id]);
+    expect(await service.listForUser('u1', 1, -1)).toEqual([]);
+  });
 });

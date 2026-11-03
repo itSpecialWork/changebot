@@ -11,10 +11,13 @@ import type { ExchangeRecord } from '../../../domain/exchanges/exchange.js';
 import type { BotContext, BotDependencies } from '../context.js';
 import { describeFailure } from '../error-text.js';
 import { escapeHtml, renderExchangeCard } from '../format.js';
-import { exchangeCardKeyboard, exchangeListKeyboard, mainMenuKeyboard } from '../keyboards.js';
+import {
+  EXCHANGE_PAGE_SIZE,
+  exchangeCardKeyboard,
+  exchangeListKeyboard,
+  mainMenuKeyboard,
+} from '../keyboards.js';
 import { show } from '../ui.js';
-
-const LIST_LIMIT = 10;
 
 export function createExchangeHandlers(deps: BotDependencies) {
   const demo = deps.demo !== undefined;
@@ -35,19 +38,37 @@ export function createExchangeHandlers(deps: BotDependencies) {
   }
 
   return {
-    async list(ctx: BotContext): Promise<void> {
-      const exchanges = await deps.exchanges.listForUser(ctx.appUser.id, LIST_LIMIT);
+    async list(ctx: BotContext, page = 0): Promise<void> {
       const pendingAddress = ctx.session.flow?.step === 'address';
       const warning = pendingAddress ? '<b>Жду адрес, обмен ещё не создан.</b>\n\n' : '';
-      if (exchanges.length === 0 && !pendingAddress) {
+      const total = await deps.exchanges.countForUser(ctx.appUser.id);
+      if (total === 0 && !pendingAddress) {
         await show(ctx, 'У вас пока нет обменов.', mainMenuKeyboard(deps.widgetButton));
         return;
       }
+      const pageCount = Math.max(1, Math.ceil(total / EXCHANGE_PAGE_SIZE));
+      const requested = Number.isSafeInteger(page) && page > 0 ? page : 0;
+      const current = Math.min(requested, pageCount - 1);
+      const exchanges =
+        total === 0
+          ? []
+          : await deps.exchanges.listForUser(
+              ctx.appUser.id,
+              EXCHANGE_PAGE_SIZE,
+              current * EXCHANGE_PAGE_SIZE,
+            );
+      const heading = '<b>Ваши обмены</b>\nПоследние обмены, новые сверху:';
       const body =
         exchanges.length === 0
           ? 'У вас пока нет обменов.'
-          : '<b>Ваши обмены</b>\nПоследние обмены, новые сверху:';
-      await show(ctx, `${warning}${body}`, exchangeListKeyboard(exchanges, { pendingAddress }));
+          : pageCount > 1
+            ? `${heading}\nСтраница ${String(current + 1)} из ${String(pageCount)}.`
+            : heading;
+      await show(
+        ctx,
+        `${warning}${body}`,
+        exchangeListKeyboard(exchanges, { pendingAddress, page: current, pageCount }),
+      );
     },
 
     async open(ctx: BotContext, exchangeId: string): Promise<void> {

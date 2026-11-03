@@ -76,9 +76,26 @@ export class InMemoryExchangeRepository implements ExchangeRepository {
     return Promise.resolve(this.rows.get(exchangeId) ?? null);
   }
 
-  listByUser(userId: string, limit: number): Promise<ExchangeRecord[]> {
-    const own = [...this.rows.values()].filter((r) => r.userId === userId);
-    return Promise.resolve(own.reverse().slice(0, limit));
+  countByUser(userId: string): Promise<number> {
+    let count = 0;
+    for (const row of this.rows.values()) {
+      if (row.userId === userId) count += 1;
+    }
+    return Promise.resolve(count);
+  }
+
+  listByUser(userId: string, limit: number, offset = 0): Promise<ExchangeRecord[]> {
+    if (!Number.isSafeInteger(limit) || limit <= 0) return Promise.resolve([]);
+    if (!Number.isSafeInteger(offset) || offset < 0) return Promise.resolve([]);
+    const own = [...this.rows.values()]
+      .filter((row) => row.userId === userId)
+      .sort((left, right) => {
+        const byTime = right.createdAt.getTime() - left.createdAt.getTime();
+        if (byTime !== 0) return byTime;
+        if (left.id === right.id) return 0;
+        return left.id < right.id ? 1 : -1;
+      });
+    return Promise.resolve(own.slice(offset, offset + limit));
   }
 
   transition(params: TransitionParams): Promise<ExchangeRecord> {

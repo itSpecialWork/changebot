@@ -9,6 +9,9 @@ import { formatListButton, hasReceiptProof, networkLabel } from './format.js';
 /** Сколько валют помещается на страницу полного каталога. */
 export const CURRENCY_PAGE_SIZE = 48;
 
+/** Сколько обменов помещается на одну страницу «Мои обмены». */
+export const EXCHANGE_PAGE_SIZE = 10;
+
 /** Сколько подсказок показывать, пока пользователь набирает тикер. */
 export const CURRENCY_SUGGESTION_SIZE = 8;
 
@@ -384,9 +387,15 @@ export function skipExtraIdKeyboard(): InlineKeyboard {
 
 export function exchangeListKeyboard(
   exchanges: readonly ExchangeRecord[],
-  options?: { readonly pendingAddress?: boolean },
+  options?: {
+    readonly pendingAddress?: boolean;
+    readonly page?: number;
+    readonly pageCount?: number;
+  },
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
+  const page = options?.page ?? 0;
+  const pageCount = options?.pageCount ?? 1;
   if (options?.pendingAddress) {
     keyboard
       .text('Продолжить', callbackData.resumeAddress)
@@ -397,6 +406,11 @@ export function exchangeListKeyboard(
     keyboard.text(formatListButton(exchange), callbackData.open(exchange.id)).row();
   }
   if (exchanges.length === 0) return keyboard;
+  if (page > 0 || page + 1 < pageCount) {
+    if (page > 0) keyboard.text('◀️ Назад', callbackData.listPage(page - 1));
+    if (page + 1 < pageCount) keyboard.text('Дальше ▶️', callbackData.listPage(page + 1));
+    keyboard.row();
+  }
   return keyboard
     .text('📤 Отправить', callbackData.newExchange)
     .row()

@@ -51,6 +51,9 @@ describe('callback data', () => {
       exchangeId: UUID,
       full: false,
     });
+    expect(parseCallbackData(callbackData.list)).toEqual({ kind: 'list', page: 0 });
+    expect(parseCallbackData(callbackData.listPage(2))).toEqual({ kind: 'list', page: 2 });
+    expect(Buffer.byteLength(callbackData.listPage(9999))).toBeLessThanOrEqual(64);
     expect(parseCallbackData(callbackData.currencyNext)).toEqual({
       kind: 'currency_page',
       direction: 'next',
@@ -110,6 +113,9 @@ describe('callback data', () => {
     'f:USDT:TRX',
     'f:USDT',
     'u:z',
+    'l:',
+    'l:10000',
+    'l:-1',
     '__proto__',
     'constructor',
     `z:${UUID}`,

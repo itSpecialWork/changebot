@@ -115,8 +115,14 @@ export interface ExchangeRepository {
 
   findById(exchangeId: string): Promise<ExchangeRecord | null>;
 
-  /** Последние обмены пользователя, новые первыми. */
-  listByUser(userId: string, limit: number): Promise<ExchangeRecord[]>;
+  /**
+   * Обмены пользователя, новые первыми.
+   * offset пропускает более новые: так список листается дальше первой страницы.
+   */
+  listByUser(userId: string, limit: number, offset?: number): Promise<ExchangeRecord[]>;
+
+  /** Сколько обменов есть у пользователя. Чужие строки не считаются. */
+  countByUser(userId: string): Promise<number>;
 
   /** Compare-and-set переход статуса с записью истории. */
   transition(params: TransitionParams): Promise<ExchangeRecord>;

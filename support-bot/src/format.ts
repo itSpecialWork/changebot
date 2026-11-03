@@ -1,4 +1,10 @@
-import { SUPPORT_LIST_LIMIT, type SupportExchange, type SupportExchangeSummary } from './lookup.js';
+import { InlineKeyboard } from 'grammy';
+import {
+  supportPageCallback,
+  type SupportExchange,
+  type SupportExchangeSummary,
+  type SupportListQuery,
+} from './lookup.js';
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {
   DRAFT: 'Черновик',
@@ -94,7 +100,7 @@ export function renderSupportCard(exchange: SupportExchange): string {
 export function renderSupportList(
   username: string,
   exchanges: readonly SupportExchangeSummary[],
-  truncated: boolean,
+  page: { readonly page: number; readonly pageCount: number },
 ): string {
   const title = /^\d+$/.test(username) ? username : `@${username}`;
   const lines = [`<b>Заявки ${escapeHtml(title)}</b>`];
@@ -103,7 +109,9 @@ export function renderSupportList(
     const telegramId = exchanges[0]?.telegramId;
     if (telegramId !== undefined) lines.push(`Telegram ID: <code>${escapeHtml(telegramId)}</code>`);
   }
-  if (truncated) lines.push(`Показаны ${String(SUPPORT_LIST_LIMIT)} последних.`);
+  if (page.pageCount > 1) {
+    lines.push(`Страница ${String(page.page + 1)} из ${String(page.pageCount)}.`);
+  }
   lines.push('');
   for (const exchange of exchanges) {
     lines.push(
@@ -118,6 +126,21 @@ export function renderSupportList(
   }
   lines.push('Пришлите ID, чтобы открыть карточку.');
   return lines.join('\n').trim();
+}
+
+/** Кнопки листания. На одной странице их нет. */
+export function supportListKeyboard(
+  query: SupportListQuery,
+  page: number,
+  pageCount: number,
+): InlineKeyboard | undefined {
+  if (pageCount <= 1) return undefined;
+  const keyboard = new InlineKeyboard();
+  if (page > 0) keyboard.text('◀️ Назад', supportPageCallback(query, page - 1));
+  if (page + 1 < pageCount) keyboard.text('Дальше ▶️', supportPageCallback(query, page + 1));
+  const row = keyboard.inline_keyboard[0];
+  if (row === undefined || row.length === 0) return undefined;
+  return keyboard;
 }
 
 function pairLine(exchange: SupportExchange | SupportExchangeSummary): string {

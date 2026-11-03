@@ -2,9 +2,14 @@
  * Админ-бот поддержки. До пароля текст считается паролем, после — ID заявки или @username.
  * Сообщения в лог не пишутся: в них пароль, адреса и суммы.
  */
-import { Bot, type Context } from 'grammy';
-import { renderSupportCard, renderSupportList } from './format.js';
-import { findSupportExchange, type SupportLookup } from './lookup.js';
+import { Bot, GrammyError, type Context, type InlineKeyboard } from 'grammy';
+import { renderSupportCard, renderSupportList, supportListKeyboard } from './format.js';
+import {
+  findSupportExchange,
+  parseSupportPage,
+  type SupportListQuery,
+  type SupportLookup,
+} from './lookup.js';
 import type { Logger } from './logger.js';
 import { passwordMatches } from './password.js';
 
@@ -72,8 +77,50 @@ export function createSupportBot(options: CreateSupportBotOptions): Bot {
     return session.authenticatedUntilMs !== null && at < session.authenticatedUntilMs;
   }
 
-  async function send(ctx: Context, text: string): Promise<void> {
-    await ctx.reply(text, { parse_mode: 'HTML' });
+  function isMessageNotModified(error: unknown): boolean {
+    return error instanceof GrammyError && error.description.includes('message is not modified');
+  }
+
+  async function show(ctx: Context, text: string, keyboard?: InlineKeyboard): Promise<void> {
+    const editing = ctx.callbackQuery?.message !== undefined;
+    const extra = {
+      parse_mode: 'HTML' as const,
+      ...(keyboard !== undefined
+        ? { reply_markup: keyboard }
+        : editing
+          ? { reply_markup: { inline_keyboard: [] } }
+          : {}),
+    };
+    if (editing) {
+      try {
+        await ctx.editMessageText(text, extra);
+        return;
+      } catch (error) {
+        if (isMessageNotModified(error)) return;
+      }
+    }
+    await ctx.reply(text, extra);
+  }
+
+  async function showUserList(ctx: Context, query: SupportListQuery, page: number): Promise<void> {
+    const hits =
+      query.kind === 'username'
+        ? await options.lookup.findByUsername(query.value, page)
+        : await options.lookup.findByTelegramId(query.value, page);
+    if (hits.kind === 'none') {
+      await show(ctx, USER_NOT_FOUND);
+      return;
+    }
+    if (hits.kind === 'empty') {
+      await show(ctx, NO_EXCHANGES);
+      return;
+    }
+    const label = hits.exchanges[0]?.username ?? query.value;
+    await show(
+      ctx,
+      renderSupportList(label, hits.exchanges, hits),
+      supportListKeyboard(query, hits.page, hits.pageCount),
+    );
   }
 
   function begin(ctx: Context): AdminSession | undefined {
@@ -97,22 +144,22 @@ export function createSupportBot(options: CreateSupportBotOptions): Bot {
     if (session === undefined) return;
     const at = now();
     if (authenticated(session, at)) {
-      await send(ctx, ASK_ID);
+      await show(ctx, ASK_ID);
       return;
     }
     if (session.authenticatedUntilMs !== null) {
       session.authenticatedUntilMs = null;
-      await send(ctx, SESSION_EXPIRED);
+      await show(ctx, SESSION_EXPIRED);
       return;
     }
-    await send(ctx, ASK_PASSWORD);
+    await show(ctx, ASK_PASSWORD);
   });
 
   bot.command('logout', async (ctx) => {
     const session = begin(ctx);
     if (session === undefined) return;
     session.authenticatedUntilMs = null;
-    await send(ctx, SESSION_CLOSED);
+    await show(ctx, SESSION_CLOSED);
   });
 
   bot.on('message:text', async (ctx) => {
@@ -124,12 +171,12 @@ export function createSupportBot(options: CreateSupportBotOptions): Bot {
 
     if (session.authenticatedUntilMs !== null && !authenticated(session, at)) {
       session.authenticatedUntilMs = null;
-      await send(ctx, SESSION_EXPIRED);
+      await show(ctx, SESSION_EXPIRED);
       return;
     }
 
     if (text.startsWith('/')) {
-      await send(ctx, authenticated(session, at) ? ASK_ID : ASK_PASSWORD);
+      await show(ctx, authenticated(session, at) ? ASK_ID : ASK_PASSWORD);
       return;
     }
 
@@ -141,46 +188,79 @@ export function createSupportBot(options: CreateSupportBotOptions): Bot {
           session.authenticatedUntilMs = null;
           return;
         }
-        await send(ctx, WRONG_PASSWORD);
+        await show(ctx, WRONG_PASSWORD);
         return;
       }
       session.failures = 0;
       session.lockedUntilMs = null;
       session.authenticatedUntilMs = at + SESSION_TTL_MS;
-      await send(ctx, ASK_ID);
+      await show(ctx, ASK_ID);
       return;
     }
 
     try {
       const outcome = await findSupportExchange(options.lookup, text);
       if (outcome.kind === 'missing') {
-        await send(ctx, NOT_FOUND);
+        await show(ctx, NOT_FOUND);
         return;
       }
       if (outcome.kind === 'ambiguous') {
-        await send(ctx, AMBIGUOUS);
+        await show(ctx, AMBIGUOUS);
         return;
       }
       if (outcome.kind === 'invalid-username') {
-        await send(ctx, INVALID_USERNAME);
+        await show(ctx, INVALID_USERNAME);
         return;
       }
       if (outcome.kind === 'user-missing') {
-        await send(ctx, USER_NOT_FOUND);
+        await show(ctx, USER_NOT_FOUND);
         return;
       }
       if (outcome.kind === 'empty') {
-        await send(ctx, NO_EXCHANGES);
+        await show(ctx, NO_EXCHANGES);
         return;
       }
       if (outcome.kind === 'list') {
-        await send(ctx, renderSupportList(outcome.username, outcome.exchanges, outcome.truncated));
+        await show(
+          ctx,
+          renderSupportList(outcome.username, outcome.exchanges, outcome),
+          supportListKeyboard(outcome.query, outcome.page, outcome.pageCount),
+        );
         return;
       }
-      await send(ctx, renderSupportCard(outcome.exchange));
+      await show(ctx, renderSupportCard(outcome.exchange));
     } catch (error) {
       options.logger.error(errorForLog(error), 'Support lookup failed');
-      await send(ctx, LOOKUP_FAILED);
+      await show(ctx, LOOKUP_FAILED);
+    }
+  });
+
+  bot.on('callback_query:data', async (ctx) => {
+    await ctx.answerCallbackQuery().catch(() => {
+      // Устаревшая кнопка: действие всё равно можно выполнить.
+    });
+    const session = begin(ctx);
+    if (session === undefined) return;
+    const at = now();
+    if (session.authenticatedUntilMs !== null && !authenticated(session, at)) {
+      session.authenticatedUntilMs = null;
+      await show(ctx, SESSION_EXPIRED);
+      return;
+    }
+    if (!authenticated(session, at)) {
+      await show(ctx, ASK_PASSWORD);
+      return;
+    }
+    const action = parseSupportPage(ctx.callbackQuery.data);
+    if (action === undefined) {
+      await show(ctx, ASK_ID);
+      return;
+    }
+    try {
+      await showUserList(ctx, action.query, action.page);
+    } catch (error) {
+      options.logger.error(errorForLog(error), 'Support lookup failed');
+      await show(ctx, LOOKUP_FAILED);
     }
   });
 

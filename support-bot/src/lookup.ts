@@ -43,7 +43,8 @@ export interface SupportExchangeSummary {
   readonly username: string | null;
 }
 
-export const SUPPORT_LIST_LIMIT = 20;
+/** Сколько заявок на одной странице. Раньше это был потолок, старее него список не показывал. */
+export const SUPPORT_PAGE_SIZE = 20;
 
 export type LookupHits =
   | { readonly kind: 'none' }
@@ -56,16 +57,22 @@ export type UsernameHits =
   | {
       readonly kind: 'list';
       readonly exchanges: readonly SupportExchangeSummary[];
-      readonly truncated: boolean;
+      readonly page: number;
+      readonly pageCount: number;
     };
+
+/** Чем искали список. В кнопке страницы нет адресов и сумм. */
+export type SupportListQuery =
+  | { readonly kind: 'username'; readonly value: string }
+  | { readonly kind: 'telegram'; readonly value: string };
 
 /** Чтение заявок. Реализация не вызывает запись. */
 export interface SupportLookup {
   findById(id: string): Promise<SupportExchange | null>;
   findByProviderExchangeId(providerExchangeId: string): Promise<LookupHits>;
   findByIdSuffix(suffix: string): Promise<LookupHits>;
-  findByUsername(username: string): Promise<UsernameHits>;
-  findByTelegramId(telegramId: string): Promise<UsernameHits>;
+  findByUsername(username: string, page?: number): Promise<UsernameHits>;
+  findByTelegramId(telegramId: string, page?: number): Promise<UsernameHits>;
 }
 
 export type LookupOutcome =
@@ -74,7 +81,9 @@ export type LookupOutcome =
       readonly kind: 'list';
       readonly username: string;
       readonly exchanges: readonly SupportExchangeSummary[];
-      readonly truncated: boolean;
+      readonly page: number;
+      readonly pageCount: number;
+      readonly query: SupportListQuery;
     }
   | { readonly kind: 'empty'; readonly username: string }
   | { readonly kind: 'user-missing' }
@@ -100,6 +109,7 @@ const MAX_QUERY_LENGTH = 128;
 export async function findSupportExchange(
   lookup: SupportLookup,
   raw: string,
+  page = 0,
 ): Promise<LookupOutcome> {
   const query = raw.trim().replaceAll(/[\u200B-\u200D\uFEFF]/g, '');
   if (query.length === 0 || query.length > MAX_QUERY_LENGTH) return { kind: 'missing' };
@@ -107,14 +117,20 @@ export async function findSupportExchange(
   if (query.startsWith('@')) {
     const body = query.slice(1);
     if (!USERNAME_BODY.test(body)) return { kind: 'invalid-username' };
-    return usernameHits(body, await lookup.findByUsername(body));
+    return usernameHits(body, await lookup.findByUsername(body, page), {
+      kind: 'username',
+      value: body,
+    });
   }
 
   if (TELEGRAM_ID_PATTERN.test(query)) {
-    const hits = await lookup.findByTelegramId(query);
-    if (hits.kind !== 'none') return usernameHits(query, hits);
+    const hits = await lookup.findByTelegramId(query, page);
+    if (hits.kind !== 'none') {
+      return usernameHits(query, hits, { kind: 'telegram', value: query });
+    }
     // Короче девяти цифр ещё может быть хвост UUID. Длиннее — это Telegram ID.
-    if (query.length >= 9) return { kind: 'user-missing' };
+    // Страница списка уже выбрала человека: промах не ищет чужую заявку по хвосту.
+    if (query.length >= 9 || page > 0) return { kind: 'user-missing' };
   }
 
   if (UUID_PATTERN.test(query)) {
@@ -135,13 +151,52 @@ export async function findSupportExchange(
   return { kind: 'missing' };
 }
 
-function usernameHits(label: string, hits: UsernameHits): LookupOutcome {
+function usernameHits(label: string, hits: UsernameHits, query: SupportListQuery): LookupOutcome {
   if (hits.kind === 'none') return { kind: 'user-missing' };
   if (hits.kind === 'empty') return { kind: 'empty', username: label };
   return {
     kind: 'list',
     username: hits.exchanges[0]?.username ?? label,
     exchanges: hits.exchanges,
-    truncated: hits.truncated,
+    page: hits.page,
+    pageCount: hits.pageCount,
+    query,
   };
+}
+
+const USERNAME_PAGE_PATTERN = /^pu:([A-Za-z][A-Za-z0-9_]{4,31}):(\d{1,4})$/;
+const TELEGRAM_PAGE_PATTERN = /^pt:(\d{5,20}):(\d{1,4})$/;
+
+/** Кнопка «Назад» или «Дальше». В данных только имя или Telegram ID и номер страницы. */
+export function supportPageCallback(query: SupportListQuery, page: number): string {
+  if (!Number.isInteger(page) || page < 0 || page > 9999) {
+    throw new Error('support list callback is out of range');
+  }
+  const data =
+    query.kind === 'username'
+      ? `pu:${query.value}:${String(page)}`
+      : `pt:${query.value}:${String(page)}`;
+  if (parseSupportPage(data) === undefined || Buffer.byteLength(data, 'utf8') > 64) {
+    throw new Error('support list callback is out of range');
+  }
+  return data;
+}
+
+/** Чужие и слишком длинные данные кнопки не становятся поиском. */
+export function parseSupportPage(
+  data: string,
+): { readonly query: SupportListQuery; readonly page: number } | undefined {
+  const username = USERNAME_PAGE_PATTERN.exec(data);
+  if (username?.[1] !== undefined && username[2] !== undefined) {
+    const page = Number.parseInt(username[2], 10);
+    if (!Number.isSafeInteger(page)) return undefined;
+    return { query: { kind: 'username', value: username[1] }, page };
+  }
+  const telegram = TELEGRAM_PAGE_PATTERN.exec(data);
+  if (telegram?.[1] !== undefined && telegram[2] !== undefined) {
+    const page = Number.parseInt(telegram[2], 10);
+    if (!Number.isSafeInteger(page)) return undefined;
+    return { query: { kind: 'telegram', value: telegram[1] }, page };
+  }
+  return undefined;
 }

@@ -166,6 +166,11 @@ describe.skipIf(!testDatabaseUrl)('PrismaExchangeRepository.listByUser', () => {
 
     expect(all.map((e) => e.id)).toEqual([...ids].reverse());
     expect(limited.map((e) => e.id)).toEqual([ids[2], ids[1]]);
+    expect((await repository.listByUser(owner.id, 2, 2)).map((e) => e.id)).toEqual([ids[0]]);
+    expect(await repository.listByUser(owner.id, 10, 50)).toEqual([]);
+    expect(await repository.listByUser(owner.id, 2, -1)).toEqual([]);
     expect(await repository.listByUser(owner.id, 0)).toEqual([]);
+    expect(await repository.countByUser(owner.id)).toBe(3);
+    expect(await repository.countByUser(stranger.id)).toBe(1);
   });
 });

@@ -110,12 +110,18 @@ export class PrismaExchangeRepository implements ExchangeRepository {
     return row && toRecord(row);
   }
 
-  async listByUser(userId: string, limit: number): Promise<ExchangeRecord[]> {
-    if (limit <= 0) return [];
+  async countByUser(userId: string): Promise<number> {
+    return this.prisma.exchange.count({ where: { userId } });
+  }
+
+  async listByUser(userId: string, limit: number, offset = 0): Promise<ExchangeRecord[]> {
+    if (!Number.isSafeInteger(limit) || limit <= 0) return [];
+    if (!Number.isSafeInteger(offset) || offset < 0) return [];
     const rows = await this.prisma.exchange.findMany({
       where: { userId },
       // id (UUIDv7) разрешает совпадения createdAt детерминированно.
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: offset,
       take: limit,
     });
     return rows.map(toRecord);

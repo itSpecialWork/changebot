@@ -334,9 +334,14 @@ export class ExchangeService {
     return this.loadOwned(userId, exchangeId);
   }
 
-  /** Последние обмены пользователя, новые первыми. */
-  async listForUser(userId: string, limit: number): Promise<ExchangeRecord[]> {
-    return this.repository.listByUser(userId, limit);
+  /** Обмены пользователя, новые первыми. offset пропускает более новые. */
+  async listForUser(userId: string, limit: number, offset = 0): Promise<ExchangeRecord[]> {
+    return this.repository.listByUser(userId, limit, offset);
+  }
+
+  /** Сколько обменов есть у пользователя. */
+  async countForUser(userId: string): Promise<number> {
+    return this.repository.countByUser(userId);
   }
 
   /**

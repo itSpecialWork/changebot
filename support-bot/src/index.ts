@@ -61,7 +61,8 @@ function main(): void {
 
   void bot
     .start({
-      allowed_updates: ['message'],
+      // callback_query нужен кнопкам «Дальше» и «Назад». Без него Telegram их не присылает.
+      allowed_updates: ['message', 'callback_query'],
       onStart: (info) => {
         logger.info({ username: info.username }, 'Support bot started');
       },

@@ -5,6 +5,8 @@ import {
   MockExchangeProvider,
 } from '../../../src/integrations/mock/mock-exchange-provider.js';
 import type { ProviderCurrency } from '../../../src/domain/exchanges/exchange-provider.js';
+import { callbackData } from '../../../src/telegram/bot/callback-data.js';
+import { EXCHANGE_PAGE_SIZE } from '../../../src/telegram/bot/keyboards.js';
 import { BotHarness } from './harness.js';
 
 const USER = 1001;
@@ -355,6 +357,8 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:list');
     expect(bot.lastButtons()).toContain(`o:${exchangeId}`);
+    expect(bot.lastButtons()).not.toContain(callbackData.listPage(1));
+    expect(bot.lastText()).not.toContain('Страница');
 
     await bot.pressButton(USER, `o:${exchangeId}`);
     expect(bot.lastText()).toContain('USDT → BTC');
@@ -402,6 +406,86 @@ describe('бот: мои обмены', () => {
     await bot.sendText(USER, ADDRESS);
     expect(bot.lastText()).toContain('Не понял');
     expect(bot.exchangeRepository.rows.size).toBe(0);
+  });
+
+  it('листает обмены дальше первой страницы и возвращает к новым', async () => {
+    await bot.sendText(USER, '/start');
+    const userId = bot.userRepository.users.get(String(USER))?.id;
+    if (userId === undefined) throw new Error('user missing');
+    const ids: string[] = [];
+    for (let index = 0; index < EXCHANGE_PAGE_SIZE + 1; index += 1) {
+      const created = await bot.exchangeRepository.createDraft({
+        userId,
+        provider: 'MOCK',
+        idempotencyKey: `list-page-${String(index)}`,
+        fromCurrency: 'usdt',
+        fromNetwork: 'trx',
+        toCurrency: 'btc',
+        toNetwork: 'btc',
+        expectedFromAmount: String(index + 1),
+        payoutAddress: 'mock-payout-address-1',
+        payoutExtraId: null,
+        refundAddress: null,
+        refundExtraId: null,
+        rateType: 'FIXED',
+        nextCheckAt: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      const row = bot.exchangeRepository.rows.get(created.exchange.id);
+      if (row === undefined) throw new Error('draft missing');
+      bot.exchangeRepository.rows.set(row.id, {
+        ...row,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
+      });
+      ids.push(created.exchange.id);
+    }
+    const stranger = await bot.exchangeRepository.createDraft({
+      userId: 'stranger',
+      provider: 'MOCK',
+      idempotencyKey: 'list-page-stranger',
+      fromCurrency: 'usdt',
+      fromNetwork: 'trx',
+      toCurrency: 'btc',
+      toNetwork: 'btc',
+      expectedFromAmount: '9',
+      payoutAddress: 'mock-payout-address-1',
+      payoutExtraId: null,
+      refundAddress: null,
+      refundExtraId: null,
+      rateType: 'FIXED',
+      nextCheckAt: new Date('2026-12-01T00:00:00.000Z'),
+    });
+    const oldest = ids[0];
+    const newest = ids.at(-1);
+    if (oldest === undefined || newest === undefined) throw new Error('seed failed');
+
+    await bot.pressButton(USER, 'm:list');
+
+    expect(bot.lastText()).toContain('Страница 1 из 2.');
+    expect(bot.lastButtons()).toContain(`o:${newest}`);
+    expect(bot.lastButtons()).not.toContain(`o:${oldest}`);
+    expect(bot.lastButtons()).not.toContain(`o:${stranger.exchange.id}`);
+    expect(bot.lastButtons()).toContain(callbackData.listPage(1));
+    expect(bot.lastButtons()).not.toContain(callbackData.listPage(0));
+
+    await bot.pressButton(USER, callbackData.listPage(1));
+
+    expect(bot.lastText()).toContain('Страница 2 из 2.');
+    expect(bot.lastButtons()).toContain(`o:${oldest}`);
+    expect(bot.lastButtons()).not.toContain(`o:${newest}`);
+    expect(bot.lastButtons()).toContain(callbackData.listPage(0));
+    expect(bot.lastButtons()).not.toContain(callbackData.listPage(1));
+
+    await bot.pressButton(USER, callbackData.listPage(9));
+
+    expect(bot.lastText()).toContain('Страница 2 из 2.');
+    expect(bot.lastButtons()).toContain(`o:${oldest}`);
+
+    await bot.pressButton(USER, `o:${oldest}`);
+    expect(bot.lastText()).toContain('USDT → BTC');
+
+    await bot.pressButton(USER, 'm:list');
+    expect(bot.lastButtons()).toContain(`o:${newest}`);
+    expect(bot.lastText()).toContain('Страница 1 из 2.');
   });
 });
 

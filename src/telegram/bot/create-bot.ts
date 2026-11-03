@@ -75,7 +75,7 @@ export function createBot(options: CreateBotOptions): Bot<BotContext> {
       case 'receive':
         return newExchange.start(ctx, 'receive');
       case 'list':
-        return exchanges.list(ctx);
+        return exchanges.list(ctx, action.page);
       case 'resume_address':
         return newExchange.resumeAddress(ctx);
       case 'drop_address':

@@ -94,7 +94,9 @@ describe('диалог бота поддержки', () => {
       const result =
         method === 'getMe'
           ? { id: 1, is_bot: true, username: 'support', first_name: 'Support' }
-          : { message_id: 1, date: 0, chat, text: 'sent' };
+          : method === 'answerCallbackQuery'
+            ? true
+            : { message_id: 1, date: 0, chat, text: 'sent' };
       return Promise.resolve({ ok: true, result } as never);
     });
     await bot.init();
@@ -133,10 +135,60 @@ describe('диалог бота поддержки', () => {
       .map((call) => String(call.payload.text));
   }
 
+  function lastOutbound(): ApiCall {
+    const call = [...calls]
+      .reverse()
+      .find((item) => item.method === 'sendMessage' || item.method === 'editMessageText');
+    if (call === undefined) throw new Error('Бот ничего не ответил');
+    return call;
+  }
+
   function lastText(): string {
-    const text = texts().at(-1);
-    if (text === undefined) throw new Error('Бот ничего не ответил');
+    const text = lastOutbound().payload.text;
+    if (typeof text !== 'string') throw new Error('Бот ничего не ответил');
     return text;
+  }
+
+  function lastMarkup(): unknown {
+    return lastOutbound().payload.reply_markup;
+  }
+
+  function buttonData(markup: unknown): string[] {
+    if (typeof markup !== 'object' || markup === null || !('inline_keyboard' in markup)) return [];
+    const rows = markup.inline_keyboard;
+    if (!Array.isArray(rows)) return [];
+    return rows.flatMap((row: unknown) =>
+      Array.isArray(row)
+        ? row.flatMap((button: unknown) =>
+            typeof button === 'object' &&
+            button !== null &&
+            'callback_data' in button &&
+            typeof button.callback_data === 'string'
+              ? [button.callback_data]
+              : [],
+          )
+        : [],
+    );
+  }
+
+  async function sendCallback(data: string): Promise<void> {
+    updateId += 1;
+    const update: Update = {
+      update_id: updateId,
+      callback_query: {
+        id: String(updateId),
+        from: { id: USER, is_bot: false, first_name: 'Admin' },
+        chat_instance: 'test',
+        data,
+        message: {
+          message_id: 10,
+          date: 0,
+          chat: { id: USER, type: 'private', first_name: 'Admin' },
+          text: 'old',
+        },
+      },
+    };
+    await bot.handleUpdate(update);
   }
 
   it('молчит в групповом чате и не ищет заявку', async () => {
@@ -235,7 +287,8 @@ describe('диалог бота поддержки', () => {
     };
     findByUsername.mockResolvedValueOnce({
       kind: 'list',
-      truncated: false,
+      page: 0,
+      pageCount: 1,
       exchanges: [first, second],
     });
 
@@ -252,13 +305,16 @@ describe('диалог бота поддержки', () => {
     expect(text).toContain('Ожидаем платёж');
     expect(text).not.toContain(hidden);
     expect(text).not.toContain('Депозит');
+    expect(text).not.toContain('Страница');
+    expect(lastMarkup()).toBeUndefined();
     expect(findById).not.toHaveBeenCalled();
   });
 
   it('Telegram ID показывает список, а не «заявка не найдена»', async () => {
     findByTelegramId.mockResolvedValueOnce({
       kind: 'list',
-      truncated: true,
+      page: 0,
+      pageCount: 2,
       exchanges: [
         {
           id: ID,
@@ -279,9 +335,87 @@ describe('диалог бота поддержки', () => {
 
     const text = lastText();
     expect(text).toContain('Заявки @oralCumshoting');
-    expect(text).toContain('Показаны 20 последних.');
+    expect(text).toContain('Страница 1 из 2.');
+    expect(buttonData(lastMarkup())).toContain('pt:8368526613:1');
     expect(text).not.toBe('Заявка не найдена.');
     expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('кнопка страницы открывает более старые заявки и не ищет до пароля', async () => {
+    const olderId = '01932f8a-7b3c-7000-8000-00000000abce';
+    await sendCallback('pt:8368526613:1');
+    expect(lastText()).toBe('Введите пароль.');
+    expect(findByTelegramId).not.toHaveBeenCalled();
+
+    await sendText(PASSWORD);
+    findByTelegramId.mockResolvedValueOnce({
+      kind: 'list',
+      page: 0,
+      pageCount: 2,
+      exchanges: [
+        {
+          id: ID,
+          fromCurrency: 'usdt',
+          fromNetwork: 'trx',
+          toCurrency: 'btc',
+          toNetwork: 'btc',
+          expectedFromAmount: '100.5',
+          status: 'FINISHED',
+          createdAt: new Date('2026-10-14T12:00:00Z'),
+          telegramId: '8368526613',
+          username: 'alice',
+        },
+      ],
+    });
+    await sendText('8368526613');
+    expect(buttonData(lastMarkup())).toEqual(['pt:8368526613:1']);
+
+    findByTelegramId.mockResolvedValueOnce({
+      kind: 'list',
+      page: 1,
+      pageCount: 2,
+      exchanges: [
+        {
+          id: olderId,
+          fromCurrency: 'btc',
+          fromNetwork: 'btc',
+          toCurrency: 'usdt',
+          toNetwork: 'trx',
+          expectedFromAmount: '0.01',
+          status: 'EXPIRED',
+          createdAt: new Date('2026-09-01T12:00:00Z'),
+          telegramId: '8368526613',
+          username: 'alice',
+        },
+      ],
+    });
+    await sendCallback('pt:8368526613:1');
+
+    expect(findByTelegramId).toHaveBeenLastCalledWith('8368526613', 1);
+    expect(findById).not.toHaveBeenCalled();
+    expect(lastText()).toContain(olderId);
+    expect(lastText()).toContain('Страница 2 из 2.');
+    expect(lastText()).not.toContain('Депозит');
+    expect(buttonData(lastMarkup())).toEqual(['pt:8368526613:0']);
+    expect(calls.some((call) => call.method === 'editMessageText')).toBe(true);
+  });
+
+  it('истекшая сессия не листает заявки', async () => {
+    await sendText(PASSWORD);
+    now += 30 * 60_000;
+    await sendCallback('pt:8368526613:1');
+
+    expect(lastText()).toBe('Сессия истекла. Введите пароль.');
+    expect(findByTelegramId).not.toHaveBeenCalled();
+  });
+
+  it('чужая кнопка страницы не ищет заявку', async () => {
+    await sendText(PASSWORD);
+    await sendCallback('pu:ab:1');
+
+    expect(lastText()).toBe('Пришлите ID из квитанции, @username или Telegram ID.');
+    expect(findByUsername).not.toHaveBeenCalled();
+    expect(findByTelegramId).not.toHaveBeenCalled();
   });
 
   it('после списка ID открывает карточку', async () => {
@@ -303,6 +437,13 @@ describe('диалог бота поддержки', () => {
 
     expect(lastText()).toBe('Сессия истекла. Введите пароль.');
     expect(findById).not.toHaveBeenCalled();
+  });
+});
+
+describe('опрос поддержки', () => {
+  it('просит у Telegram ещё и нажатия кнопок', () => {
+    const source = readFileSync('support-bot/src/index.ts', 'utf8');
+    expect(source).toContain("allowed_updates: ['message', 'callback_query']");
   });
 });
 
