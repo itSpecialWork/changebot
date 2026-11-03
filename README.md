@@ -3,7 +3,7 @@
 Некостодиальный сервис обмена криптовалют через ChangeNOW API.
 Подробности и архитектура: [docs/PROJECT.md](docs/PROJECT.md).
 
-**Текущий этап: Telegram-бот обмена.** По умолчанию провайдер — мок в памяти.
+**Бот обмена версии 1 — готовый продукт.** По умолчанию провайдер — мок в памяти.
 Живой ChangeNOW API v2 включается флагом `CHANGENOW_ENABLED=true` и требует `CHANGENOW_API_KEY`:
 без ключа процесс не стартует и на мок не откатывается. Флаг по умолчанию выключен, пустое значение
 тоже выключено. Та же монета и та же сеть идут этим обменом: ввод — сумма отправки. Подробности — в `.env.example`.
@@ -11,7 +11,7 @@
 Уже есть Express (`GET /health`), PostgreSQL, Prisma (`User`, `Exchange`, `ExchangeStatusHistory`,
 `NotificationOutbox`), матрица статусов, `ExchangeService` (compare-and-set, идемпотентное создание,
 сверка с провайдером), polling worker (lease через `FOR UPDATE SKIP LOCKED`) и outbox уведомлений
-с retry, rate limiting и обработкой блокировки бота. Кошельки и Telegram Mini App в этот этап не входят.
+с retry, rate limiting и обработкой блокировки бота. Кошельков в этом продукте нет: они описаны отдельно в [docs/wallets.md](docs/wallets.md) и в код ещё не входят. Telegram Mini App в этот этап не входит.
 Webhook статусов нет. Обмен, зависший в `CREATING` без id провайдера, worker сам не поднимает.
 
 **Telegram-бот.** grammY, long polling. Меню, мастер «новый обмен»: монета и сеть, подсказки «/»,
