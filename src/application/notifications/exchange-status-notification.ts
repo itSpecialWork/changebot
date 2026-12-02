@@ -11,6 +11,9 @@ import {
   EXCHANGE_STATUSES,
   type ExchangeStatus,
 } from '../../domain/exchanges/status-transitions.js';
+import type { Locale } from '../../domain/users/ui-locale.js';
+import { botCopy } from '../../i18n/bot/index.js';
+import type { BotCopy } from '../../i18n/bot/types.js';
 import type { NotificationDraft } from './notification-repository.js';
 
 export const EXCHANGE_STATUS_CHANGED = 'EXCHANGE_STATUS_CHANGED';
@@ -23,23 +26,29 @@ export const EXCHANGE_STATUS_CHANGED = 'EXCHANGE_STATUS_CHANGED';
  * Если опрос не увидел CONFIRMING и первым после WAITING_DEPOSIT пришёл
  * EXCHANGING или SENDING, это и есть «видим платёж» — тем же текстом.
  */
-const DEPOSIT_SEEN_LINES = [
-  'Видим ваш платёж.',
-  'Средства будут зачислены в течение короткого времени.',
+const NOTIFIABLE_STATUSES = [
+  'WAITING_DEPOSIT',
+  'CONFIRMING',
+  'FINISHED',
+  'FAILED',
+  'REFUNDED',
+  'VERIFYING',
+  'EXPIRED',
 ] as const;
 
-const STATUS_BODIES = {
-  WAITING_DEPOSIT: ['Заявка создана.', 'Отправьте средства по инструкции в карточке.'],
-  CONFIRMING: DEPOSIT_SEEN_LINES,
-  FINISHED: ['Обмен завершён.', 'Средства отправлены на ваш адрес.'],
-  FAILED: [
-    'Обмен не удался.',
-    'Если вы уже отправляли средства, откройте «Служба поддержки» и назовите номер заявки.',
-  ],
-  REFUNDED: ['Средства по этой заявке возвращены.'],
-  VERIFYING: ['Заявка на проверке.', 'Напишем, когда появится результат.'],
-  EXPIRED: ['Срок заявки истёк.', 'Если вы не отправляли средства, ничего делать не нужно.'],
-} as const satisfies Partial<Record<ExchangeStatus, readonly string[]>>;
+type NotifiableStatus = (typeof NOTIFIABLE_STATUSES)[number];
+
+function statusBodies(copy: BotCopy): Record<NotifiableStatus, readonly string[]> {
+  return {
+    WAITING_DEPOSIT: copy.notify.waitingDeposit,
+    CONFIRMING: copy.notify.depositSeen,
+    FINISHED: copy.notify.finished,
+    FAILED: copy.notify.failed,
+    REFUNDED: copy.notify.refunded,
+    VERIFYING: copy.notify.verifying,
+    EXPIRED: copy.notify.expired,
+  };
+}
 
 const STATUS_EMOJI = {
   WAITING_DEPOSIT: '⏳',
@@ -49,9 +58,7 @@ const STATUS_EMOJI = {
   REFUNDED: '↩️',
   VERIFYING: '🔍',
   EXPIRED: '⌛',
-} as const satisfies Record<keyof typeof STATUS_BODIES, string>;
-
-type NotifiableStatus = keyof typeof STATUS_BODIES;
+} as const satisfies Record<NotifiableStatus, string>;
 
 /** Промежуточные статусы, которые в чат пишем только как пропущенный CONFIRMING. */
 const DEPOSIT_SEEN_SKIPPED = ['EXCHANGING', 'SENDING'] as const;
@@ -59,7 +66,7 @@ const DEPOSIT_SEEN_SKIPPED = ['EXCHANGING', 'SENDING'] as const;
 type DepositSeenSkipped = (typeof DEPOSIT_SEEN_SKIPPED)[number];
 
 function isNotifiable(status: ExchangeStatus): status is NotifiableStatus {
-  return Object.hasOwn(STATUS_BODIES, status);
+  return (NOTIFIABLE_STATUSES as readonly string[]).includes(status);
 }
 
 function isDepositSeenSkipped(status: ExchangeStatus): status is DepositSeenSkipped {
@@ -73,12 +80,14 @@ function shouldNotify(from: ExchangeStatus, to: ExchangeStatus): boolean {
 
 function messageFor(
   status: ExchangeStatus,
+  copy: BotCopy,
 ): { readonly emoji: string; readonly lines: readonly string[] } | undefined {
+  const bodies = statusBodies(copy);
   if (isNotifiable(status)) {
-    return { emoji: STATUS_EMOJI[status], lines: STATUS_BODIES[status] };
+    return { emoji: STATUS_EMOJI[status], lines: bodies[status] };
   }
   if (isDepositSeenSkipped(status)) {
-    return { emoji: STATUS_EMOJI.CONFIRMING, lines: DEPOSIT_SEEN_LINES };
+    return { emoji: STATUS_EMOJI.CONFIRMING, lines: copy.notify.depositSeen };
   }
   return undefined;
 }
@@ -122,19 +131,24 @@ export class InvalidNotificationError extends Error {
 }
 
 /** Текст сообщения. Бросает InvalidNotificationError для неизвестного типа или битого payload. */
-export function renderNotification(type: string, payload: unknown): string {
+export function renderNotification(type: string, payload: unknown, locale: Locale = 'en'): string {
   if (type !== EXCHANGE_STATUS_CHANGED) {
     throw new InvalidNotificationError('unknown_type');
   }
   const parsed = exchangeStatusChangedPayloadSchema.safeParse(payload);
-  const message = parsed.success ? messageFor(parsed.data.toStatus) : undefined;
+  const message = parsed.success ? messageFor(parsed.data.toStatus, botCopy(locale)) : undefined;
   if (!parsed.success || message === undefined) {
     throw new InvalidNotificationError('invalid_payload');
   }
   const { exchangeId, fromCurrency, toCurrency } = parsed.data;
   const pair = `${fromCurrency.toUpperCase()} → ${toCurrency.toUpperCase()}`;
   const order = exchangeId.slice(-8);
-  return [`${message.emoji} Обмен ${pair}`, '', `Заявка: ${order}`, '', ...message.lines].join(
-    '\n',
-  );
+  const copy = botCopy(locale);
+  return [
+    `${message.emoji} ${copy.notify.title(pair)}`,
+    '',
+    copy.notify.order(order),
+    '',
+    ...message.lines,
+  ].join('\n');
 }

@@ -1,29 +1,20 @@
 /**
  * Тексты сообщений бота (HTML parse mode). Все значения, пришедшие извне
- * (адреса, memo, тикеры), экранируются.
+ * (адреса, memo, тикеры), экранируются. Слова берутся из выбранного языка.
  */
 import type { ExchangeRecord } from '../../domain/exchanges/exchange.js';
 import type { ExchangeStatus } from '../../domain/exchanges/status-transitions.js';
+import type { Locale } from '../../domain/users/ui-locale.js';
+import { botCopy } from '../../i18n/bot/index.js';
+import type { BotCopy } from '../../i18n/bot/types.js';
 
 export function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export const STATUS_LABELS: Readonly<Record<ExchangeStatus, string>> = {
-  DRAFT: '📝 Черновик',
-  QUOTED: '💬 Котировка получена',
-  AWAITING_CONFIRMATION: '⏸ Ждёт вашего подтверждения',
-  CREATING: '⚙️ Создаётся',
-  WAITING_DEPOSIT: '⏳ Ожидаем ваш платёж',
-  CONFIRMING: '🔄 Ждём подтверждения сети',
-  EXCHANGING: '💱 Выполняется обмен',
-  SENDING: '📤 Отправляем средства',
-  FINISHED: '✅ Завершён',
-  FAILED: '❌ Не удался',
-  REFUNDED: '↩️ Средства возвращены',
-  VERIFYING: '🔍 Проверяется провайдером',
-  EXPIRED: '⌛ Истёк или отменён',
-};
+const ENGLISH = botCopy('en');
+
+export const STATUS_LABELS: Readonly<Record<ExchangeStatus, string>> = ENGLISH.status;
 
 const STATUS_EMOJI: Readonly<Record<ExchangeStatus, string>> = {
   DRAFT: '📝',
@@ -41,8 +32,7 @@ const STATUS_EMOJI: Readonly<Record<ExchangeStatus, string>> = {
   EXPIRED: '⌛',
 };
 
-export const DEMO_BANNER =
-  '🧪 <b>Тестовый режим.</b> Реальные средства не используются, курсы и адреса вымышленные.';
+export const DEMO_BANNER = ENGLISH.demoBanner;
 
 export function statusEmoji(status: ExchangeStatus): string {
   return STATUS_EMOJI[status];
@@ -71,17 +61,25 @@ export function formatPair(exchange: Pick<ExchangeRecord, 'fromCurrency' | 'toCu
   return `${exchange.fromCurrency.toUpperCase()} → ${exchange.toCurrency.toUpperCase()}`;
 }
 
-const timeFormat = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'UTC',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
+const TIME_LOCALE: Readonly<Record<Locale, string>> = {
+  en: 'en-GB',
+  uk: 'uk-UA',
+  ro: 'ro-RO',
+  pl: 'pl-PL',
+  cs: 'cs-CZ',
+  de: 'de-DE',
+};
 
-export function formatTime(date: Date): string {
-  return `${timeFormat.format(date)} UTC`;
+export function formatTime(date: Date, locale: Locale = 'en'): string {
+  const formatted = new Intl.DateTimeFormat(TIME_LOCALE[locale], {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+  return `${formatted} UTC`;
 }
 
 /** Строка кнопки списка: "✅ USDT → BTC · 100". */
@@ -93,6 +91,7 @@ export interface CardOptions {
   readonly demo: boolean;
   /** Хеши транзакций. На обычной карточке их нет: только по кнопке полной квитанции. */
   readonly fullReceipt?: boolean;
+  readonly locale?: Locale;
 }
 
 /**
@@ -113,57 +112,57 @@ const RECEIPT_STATUSES: ReadonlySet<ExchangeStatus> = new Set([
 
 /** Карточка заявки: до оплаты — диалог, дальше — одна квитанция. */
 export function renderExchangeCard(exchange: ExchangeRecord, options: CardOptions): string {
+  const locale = options.locale ?? 'en';
+  const copy = botCopy(locale);
   const lines: string[] = [];
-  if (options.demo) lines.push(DEMO_BANNER, '');
+  if (options.demo) lines.push(copy.demoBanner, '');
 
   if (RECEIPT_STATUSES.has(exchange.status)) {
-    lines.push(cardTitle(exchange), '', ...receiptLines(exchange, options.fullReceipt === true));
+    lines.push(
+      cardTitle(copy, exchange),
+      '',
+      ...receiptLines(copy, exchange, options.fullReceipt === true, locale),
+    );
     if (exchange.status === 'WAITING_DEPOSIT') {
-      lines.push('', ...depositLines(exchange));
+      lines.push('', ...depositLines(copy, exchange));
     } else if (exchange.status === 'FAILED') {
-      lines.push(
-        '',
-        'Если вы уже отправляли средства, откройте «Служба поддержки» в меню и назовите ID из квитанции.',
-      );
+      lines.push('', copy.card.failedSupport);
     }
     return lines.join('\n');
   }
 
   lines.push(
-    cardTitle(exchange),
-    `Статус: ${STATUS_LABELS[exchange.status]}`,
+    cardTitle(copy, exchange),
+    copy.card.status(copy.status[exchange.status]),
     '',
-    sentAmountLine(exchange, 'Отдаёте'),
+    sentAmountLine(copy, exchange, copy.card.youSend),
   );
-  const receive = receiveAmountLine(exchange);
+  const receive = receiveAmountLine(copy, exchange);
   if (receive !== undefined) lines.push(receive);
-  lines.push(rateLine(exchange));
+  lines.push(rateLine(copy, exchange, locale));
 
   switch (exchange.status) {
     case 'DRAFT':
     case 'QUOTED':
-      lines.push('', 'Нажмите «Продолжить», чтобы получить актуальную котировку.');
+      lines.push('', copy.card.pressContinue);
       break;
     case 'AWAITING_CONFIRMATION':
       lines.push(
         '',
-        ...payoutLines(exchange),
+        ...payoutLines(copy, exchange),
         '',
-        '⚠️ Проверьте адрес и сеть: ошибочный перевод вернуть нельзя.',
-        'Адрес для оплаты появится после «Подтвердить».',
+        copy.card.checkAddress,
+        copy.card.payAfterConfirm,
       );
       break;
     case 'CREATING':
-      lines.push(
-        '',
-        'Обмен создаётся у провайдера. Если адрес для оплаты не появится, заявка закроется.',
-      );
+      lines.push('', copy.card.creating);
       break;
     default:
       break;
   }
 
-  lines.push('', `ID: <code>${escapeHtml(exchange.id.slice(-8))}</code>`);
+  lines.push('', `${copy.card.id} <code>${escapeHtml(exchange.id.slice(-8))}</code>`);
   return lines.join('\n');
 }
 
@@ -171,21 +170,29 @@ export function renderExchangeCard(exchange: ExchangeRecord, options: CardOption
  * Цельный блок квитанции. Цвет шрифта Bot API не задаёт:
  * ожидание рисуется курсивом, успешное зачисление — жирным.
  */
-function receiptLines(exchange: ExchangeRecord, fullReceipt: boolean): string[] {
+function receiptLines(
+  copy: BotCopy,
+  exchange: ExchangeRecord,
+  fullReceipt: boolean,
+  locale: Locale,
+): string[] {
   const lines = [
-    '<blockquote><b>Квитанция</b>',
-    'Адрес получателя',
+    copy.card.receipt,
+    copy.card.recipientAddress,
     `<code>${escapeHtml(exchange.payoutAddress ?? '—')}</code>`,
   ];
   if (exchange.payoutExtraId !== null) {
-    lines.push(`Memo/Tag: <code>${escapeHtml(exchange.payoutExtraId)}</code>`);
+    lines.push(`${copy.card.memo} <code>${escapeHtml(exchange.payoutExtraId)}</code>`);
   }
-  lines.push('', sentAmountLine(exchange, 'Сумма'));
-  const receive = receiveAmountLine(exchange);
+  lines.push('', sentAmountLine(copy, exchange, copy.card.amount));
+  const receive = receiveAmountLine(copy, exchange);
   if (receive !== undefined) lines.push(receive);
-  lines.push(receiptTimingLine(exchange), `Статус: ${receiptStatusHtml(exchange.status)}`);
-  lines.push(`ID: <code>${escapeHtml(exchange.id)}</code></blockquote>`);
-  if (fullReceipt) lines.push(...proofLines(exchange));
+  lines.push(
+    receiptTimingLine(copy, exchange, locale),
+    copy.card.status(receiptStatusHtml(copy, exchange.status)),
+  );
+  lines.push(`${copy.card.id} <code>${escapeHtml(exchange.id)}</code></blockquote>`);
+  if (fullReceipt) lines.push(...proofLines(copy, exchange));
   return lines;
 }
 
@@ -193,10 +200,10 @@ function receiptLines(exchange: ExchangeRecord, fullReceipt: boolean): string[] 
  * Хеш выплаты на полной квитанции. Свёрнутый блок не растягивает карточку,
  * пока пользователь его не раскроет. Хеш депозита в текст не входит.
  */
-function proofLines(exchange: ExchangeRecord): string[] {
+function proofLines(copy: BotCopy, exchange: ExchangeRecord): string[] {
   const lines: string[] = [];
-  appendCollapsedHash(lines, 'Хэш выплаты', exchange.payoutHash);
-  appendCollapsedHash(lines, 'Хэш возврата', exchange.refundHash);
+  appendCollapsedHash(lines, copy.card.payoutHash, exchange.payoutHash);
+  appendCollapsedHash(lines, copy.card.refundHash, exchange.refundHash);
   return lines;
 }
 
@@ -212,96 +219,96 @@ export function hasReceiptProof(
   return exchange.payoutHash !== null || exchange.refundHash !== null;
 }
 
-function receiptStatusHtml(status: ExchangeStatus): string {
+function receiptStatusHtml(copy: BotCopy, status: ExchangeStatus): string {
   switch (status) {
     case 'FINISHED':
-      return '<b>Успешно</b>';
+      return copy.card.successful;
     case 'FAILED':
-      return 'Не удался';
+      return copy.card.failed;
     case 'REFUNDED':
-      return 'Средства возвращены';
+      return copy.card.refunded;
     default:
-      return '<i>В ожидании</i>';
+      return copy.card.pending;
   }
 }
 
-function sentAmountLine(exchange: ExchangeRecord, label: string): string {
+function sentAmountLine(copy: BotCopy, exchange: ExchangeRecord, label: string): string {
   const amount = exchange.actualFromAmount ?? exchange.expectedFromAmount;
   const asset = escapeHtml(formatCurrency(exchange.fromCurrency, exchange.fromNetwork));
   return `${label}: <b>${escapeHtml(amount)} ${asset}</b>`;
 }
 
-function receiveAmountLine(exchange: ExchangeRecord): string | undefined {
+function receiveAmountLine(copy: BotCopy, exchange: ExchangeRecord): string | undefined {
   const toLabel = escapeHtml(formatCurrency(exchange.toCurrency, exchange.toNetwork));
   if (exchange.status === 'FINISHED' && exchange.actualToAmount !== null) {
-    return `Получено: <b>${escapeHtml(exchange.actualToAmount)} ${toLabel}</b>`;
+    return `${copy.card.received}: <b>${escapeHtml(exchange.actualToAmount)} ${toLabel}</b>`;
   }
   if (exchange.expectedToAmount !== null) {
     const approx = exchange.rateType === 'FLOATING' ? '≈ ' : '';
-    return `Получите: <b>${approx}${escapeHtml(exchange.expectedToAmount)} ${toLabel}</b>`;
+    return `${copy.card.youReceive}: <b>${approx}${escapeHtml(exchange.expectedToAmount)} ${toLabel}</b>`;
   }
   return undefined;
 }
 
-function cardTitle(exchange: ExchangeRecord): string {
-  return `<b>Обмен ${escapeHtml(formatPair(exchange))}</b>`;
+function cardTitle(copy: BotCopy, exchange: ExchangeRecord): string {
+  return copy.card.title(escapeHtml(formatPair(exchange)));
 }
 
 /**
  * На успешном чеке срок котировки уже ни о чём не говорит.
  * Время — момент, когда заявка перешла в «Успешно».
  */
-function receiptTimingLine(exchange: ExchangeRecord): string {
+function receiptTimingLine(copy: BotCopy, exchange: ExchangeRecord, locale: Locale): string {
   if (exchange.status === 'FINISHED' && exchange.statusChangedAt instanceof Date) {
-    return `Время отправки: ${formatTime(exchange.statusChangedAt)}`;
+    return copy.card.sentAt(formatTime(exchange.statusChangedAt, locale));
   }
-  return rateLine(exchange);
+  return rateLine(copy, exchange, locale);
 }
 
-function rateLine(exchange: ExchangeRecord): string {
+function rateLine(copy: BotCopy, exchange: ExchangeRecord, locale: Locale): string {
   if (exchange.rateType === 'FIXED') {
     const until = exchange.quoteExpiresAt
-      ? `, действует до ${formatTime(exchange.quoteExpiresAt)}`
+      ? copy.card.rateFixedUntil(formatTime(exchange.quoteExpiresAt, locale))
       : '';
-    return `Курс: фиксированный${until}`;
+    return `${copy.card.rateFixed}${until}`;
   }
-  return 'Курс: плавающий (итоговая сумма может немного отличаться)';
+  return copy.card.rateFloating;
 }
 
-function payoutLines(exchange: ExchangeRecord): string[] {
+function payoutLines(copy: BotCopy, exchange: ExchangeRecord): string[] {
   const asset = escapeHtml(formatCurrency(exchange.toCurrency, exchange.toNetwork));
   const lines = [
-    '<b>📥 Куда придут средства</b>',
-    `Кошелёк получателя, <b>${asset}</b>. Сейчас сюда ничего не отправляйте.`,
+    copy.card.arriveTitle,
+    copy.card.arriveBody(asset),
     '',
     `<code>${escapeHtml(exchange.payoutAddress ?? '—')}</code>`,
   ];
   if (exchange.payoutExtraId !== null) {
-    lines.push(`Memo/Tag: <code>${escapeHtml(exchange.payoutExtraId)}</code>`);
+    lines.push(`${copy.card.memo} <code>${escapeHtml(exchange.payoutExtraId)}</code>`);
   }
   return lines;
 }
 
-function depositLines(exchange: ExchangeRecord): string[] {
+function depositLines(copy: BotCopy, exchange: ExchangeRecord): string[] {
   const from = escapeHtml(formatCurrency(exchange.fromCurrency, exchange.fromNetwork));
+  const amount = `${escapeHtml(exchange.expectedFromAmount)} ${from}`;
   const lines = [
-    '<b>💸 Куда отправить</b>',
-    'Только на адрес ниже. Адрес из квитанции — это получатель, туда слать нельзя.',
+    copy.card.payTitle,
+    copy.card.payBody,
     '',
-    `Отправьте ровно <b>${escapeHtml(exchange.expectedFromAmount)} ${from}</b> на адрес:`,
+    copy.card.payExactly(amount),
     `<code>${escapeHtml(exchange.payinAddress ?? '—')}</code>`,
   ];
   if (exchange.payinExtraId !== null) {
-    lines.push(`Memo/Tag (обязательно): <code>${escapeHtml(exchange.payinExtraId)}</code>`);
+    lines.push(`${copy.card.memoRequired} <code>${escapeHtml(exchange.payinExtraId)}</code>`);
   }
-  lines.push('', 'Мы сообщим, когда средства поступят и обмен продвинется дальше.');
+  lines.push('', copy.card.payNext);
   return lines;
 }
 
 /** Подсказка о том, куда придут средства (шаг ввода адреса). */
-export function payoutPrompt(toLabel: string, demo: boolean): string {
-  const example = demo
-    ? '\n\nДля теста подойдёт любая строка из 10–128 символов, например <code>mock-payout-address-1</code>.'
-    : '';
-  return `Отправьте адрес кошелька <b>${escapeHtml(toLabel)}</b>, на который придут средства.${example}`;
+export function payoutPrompt(toLabel: string, demo: boolean, locale: Locale = 'en'): string {
+  const copy = botCopy(locale);
+  const example = demo ? copy.flow.addressDemo : '';
+  return `${copy.flow.addressPrompt(escapeHtml(toLabel))}${example}`;
 }

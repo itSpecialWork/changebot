@@ -4,6 +4,7 @@
  * разбор строгий, всё нераспознанное превращается в undefined.
  */
 import type { RateType } from '../../domain/exchanges/exchange-provider.js';
+import { isLocale, type Locale } from '../../domain/users/ui-locale.js';
 
 export type AgreementSection = 'use' | 'risk' | 'data';
 
@@ -18,6 +19,8 @@ export type CallbackAction =
   | { readonly kind: 'support' }
   | { readonly kind: 'agreements' }
   | { readonly kind: 'agreement'; readonly section: AgreementSection }
+  | { readonly kind: 'settings' }
+  | { readonly kind: 'locale'; readonly locale: Locale }
   | { readonly kind: 'from'; readonly ticker: string; readonly network: string }
   | { readonly kind: 'to'; readonly ticker: string; readonly network: string }
   | { readonly kind: 'ticker'; readonly side: 'from' | 'to'; readonly ticker: string }
@@ -47,6 +50,7 @@ const SIMPLE: Readonly<Record<string, CallbackAction>> = {
   'm:help': { kind: 'help' },
   'm:sup': { kind: 'support' },
   'm:agr': { kind: 'agreements' },
+  'm:set': { kind: 'settings' },
   'm:use': { kind: 'agreement', section: 'use' },
   'm:rsk': { kind: 'agreement', section: 'risk' },
   'm:dat': { kind: 'agreement', section: 'data' },
@@ -83,8 +87,15 @@ export function isCallbackSafeCode(value: string): boolean {
   return SAFE_CODE_PATTERN.test(value);
 }
 
+const LOCALE_PATTERN = /^g:(en|uk|ro|pl|cs|de)$/;
+
 export function parseCallbackData(data: string): CallbackAction | undefined {
   if (Object.hasOwn(SIMPLE, data)) return SIMPLE[data];
+
+  const locale = LOCALE_PATTERN.exec(data);
+  if (locale?.[1] !== undefined && isLocale(locale[1])) {
+    return { kind: 'locale', locale: locale[1] };
+  }
 
   const currency = CURRENCY_PATTERN.exec(data);
   if (currency) {
@@ -138,6 +149,8 @@ export const callbackData = {
   help: 'm:help',
   support: 'm:sup',
   agreements: 'm:agr',
+  settings: 'm:set',
+  locale: (locale: Locale): string => checked(`g:${locale}`),
   agreementUse: 'm:use',
   agreementRisk: 'm:rsk',
   agreementData: 'm:dat',

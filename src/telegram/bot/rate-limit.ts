@@ -50,9 +50,11 @@ export function createRateLimiter(options: RateLimitOptions): MiddlewareFn<BotCo
     }
     // Превышение: сообщение молча отбрасывается, на кнопку отвечаем, чтобы не крутился индикатор.
     if (ctx.callbackQuery) {
-      await ctx.answerCallbackQuery({ text: 'Слишком часто. Подождите немного.' }).catch(() => {
-        // Ответ на callback необязателен: ошибка Telegram здесь не важна.
-      });
+      await ctx
+        .answerCallbackQuery({ text: 'Too many requests. Please wait a moment.' })
+        .catch(() => {
+          // Ответ на callback необязателен: ошибка Telegram здесь не важна.
+        });
     }
   };
 }

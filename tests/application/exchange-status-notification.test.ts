@@ -84,7 +84,7 @@ describe('buildExchangeStatusNotification', () => {
       const draft = buildExchangeStatusNotification(exchange('WAITING_DEPOSIT'), status);
       expect(draft?.payload).toMatchObject({ fromStatus: 'WAITING_DEPOSIT', toStatus: status });
       expect(renderNotification(EXCHANGE_STATUS_CHANGED, draft?.payload)).toContain(
-        'Видим ваш платёж.',
+        'We see your payment.',
       );
     },
   );
@@ -117,27 +117,34 @@ describe('renderNotification', () => {
     const order = EXCHANGE_ID.slice(-8);
     expect(renderNotification(EXCHANGE_STATUS_CHANGED, payload('CONFIRMING'))).toBe(
       [
-        '💳 Обмен USDT → BTC',
+        '💳 Exchange USDT → BTC',
         '',
-        `Заявка: ${order}`,
+        `Order: ${order}`,
         '',
-        'Видим ваш платёж.',
-        'Средства будут зачислены в течение короткого времени.',
+        'We see your payment.',
+        'The funds will be credited shortly.',
       ].join('\n'),
     );
     expect(renderNotification(EXCHANGE_STATUS_CHANGED, payload('FINISHED'))).toBe(
       [
-        '✅ Обмен USDT → BTC',
+        '✅ Exchange USDT → BTC',
         '',
-        `Заявка: ${order}`,
+        `Order: ${order}`,
         '',
-        'Обмен завершён.',
-        'Средства отправлены на ваш адрес.',
+        'Exchange completed.',
+        'The funds have been sent to your address.',
       ].join('\n'),
     );
     expect(renderNotification(EXCHANGE_STATUS_CHANGED, payload('CONFIRMING'))).not.toContain(
-      'получены',
+      'sent to your address',
     );
+  });
+
+  it('пишет уведомление на выбранном языке и не кладёт в него адрес', () => {
+    const text = renderNotification(EXCHANGE_STATUS_CHANGED, payload('CONFIRMING'), 'uk');
+    expect(text).toContain('Ми бачимо вашу оплату.');
+    expect(text).not.toContain('We see your payment.');
+    expect(text).not.toContain('SECRET');
   });
 
   it('отвергает неизвестный тип', () => {

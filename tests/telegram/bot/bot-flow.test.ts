@@ -38,7 +38,7 @@ describe('бот: меню', () => {
   it('/start показывает меню с тестовым баннером и регистрирует пользователя', async () => {
     await bot.sendText(USER, '/start');
 
-    expect(bot.lastText()).toContain('Тестовый режим');
+    expect(bot.lastText()).toContain('Test mode');
     expect(bot.lastButtons()).toEqual(
       expect.arrayContaining(['m:new', 'm:list', 'm:help', 'm:sup', 'm:agr']),
     );
@@ -55,7 +55,7 @@ describe('бот: меню', () => {
   it('на неожиданный текст отвечает подсказкой с меню', async () => {
     await bot.sendText(USER, 'привет');
 
-    expect(bot.lastText()).toContain('Не понял');
+    expect(bot.lastText()).toContain('did not understand');
     expect(bot.lastButtons()).toContain('m:new');
   });
 
@@ -68,18 +68,18 @@ describe('бот: меню', () => {
   it('пустой список обменов', async () => {
     await bot.pressButton(USER, 'm:list');
 
-    expect(bot.lastText()).toContain('пока нет обменов');
+    expect(bot.lastText()).toContain('no exchanges yet');
   });
 
   it('справка описывает монету, сеть, меню «/» и автоматический курс', async () => {
     await bot.pressButton(USER, 'm:help');
 
     const text = bot.lastText();
-    expect(text).toContain('монету и сеть');
+    expect(text).toContain('coin and network');
     expect(text).toContain('/usdt_trc20');
-    expect(text).toContain('курс при этом фиксированный');
-    expect(text).toContain('«Отправить» — сумма, которую отдаёте');
-    expect(text).toContain('«Получить» — сумма, которая должна прийти');
+    expect(text).toContain('the rate is fixed');
+    expect(text).toContain('Send is the amount you give');
+    expect(text).toContain('Receive is the amount that should arrive');
     expect(text).not.toContain('которую получит адресат');
     expect(text).not.toContain('Выберите тип курса');
     expect(text).toContain('/start, /menu, /exchanges, /help');
@@ -89,8 +89,8 @@ describe('бот: меню', () => {
     await bot.pressButton(USER, 'm:sup');
 
     const text = bot.lastText();
-    expect(text).toContain('Служба поддержки');
-    expect(text).toContain('напишите в Telegram');
+    expect(text).toContain('Support');
+    expect(text).toContain('write in Telegram');
     expect(text).toContain(SUPPORT.url);
     expect(text).toContain(SUPPORT.label);
     expect(text).not.toContain('Почта');
@@ -102,27 +102,27 @@ describe('бот: меню', () => {
   it('соглашения открывают три коротких раздела', async () => {
     await bot.pressButton(USER, 'm:agr');
 
-    expect(bot.lastText()).toContain('Соглашения');
+    expect(bot.lastText()).toContain('Agreements');
     expect(bot.lastButtons()).toEqual(['m:use', 'm:rsk', 'm:dat', 'm:menu']);
 
     await bot.pressButton(USER, 'm:use');
-    expect(bot.lastText()).toContain('Условия обмена');
-    expect(bot.lastText()).toContain('seed-фразы');
+    expect(bot.lastText()).toContain('Exchange terms');
+    expect(bot.lastText()).toContain('seed phrases');
     expect(bot.lastText()).toContain(
-      'Та же монета в той же сети и та же монета в другой сети идут обычным обменом.',
+      'The same coin on the same network and the same coin on another network both go through a normal exchange.',
     );
-    expect(bot.lastText()).toContain('Ввод «Отправить» — сумма, которую нужно перевести.');
+    expect(bot.lastText()).toContain('Send is the amount you need to transfer.');
     expect(bot.lastText()).not.toContain('без конвертации');
     expect(bot.lastButtons()).toEqual(['m:agr', 'm:menu']);
 
     await bot.pressButton(USER, 'm:rsk');
-    expect(bot.lastText()).toContain('Риски');
-    expect(bot.lastText()).toContain('Служба поддержки');
+    expect(bot.lastText()).toContain('Risks');
+    expect(bot.lastText()).toContain('Support');
 
     await bot.pressButton(USER, 'm:dat');
-    expect(bot.lastText()).toContain('Какие данные храним');
-    expect(bot.lastText()).toContain('seed-фразы');
-    expect(bot.lastText()).toContain('отправляете сами в Telegram');
+    expect(bot.lastText()).toContain('Data we store');
+    expect(bot.lastText()).toContain('seed phrases');
+    expect(bot.lastText()).toContain('send a support message yourself in Telegram');
     expect(bot.lastText()).not.toContain('почту');
   });
 });
@@ -132,10 +132,10 @@ describe('бот: создание обмена', () => {
     const confirm = await reachConfirmation();
 
     const text = bot.lastText();
-    expect(text).toContain('Ждёт вашего подтверждения');
+    expect(text).toContain('Waiting for your confirmation');
     expect(text).toContain('100 USDT (trx)');
     expect(text).toContain('0.0016 BTC');
-    expect(text).toContain('Курс: фиксированный');
+    expect(text).toContain('Rate: fixed');
     expect(text).toContain(ADDRESS);
     expect(confirm).toMatch(/^c:[0-9a-f-]{36}$/);
     expect(bot.exchangeRepository.rows.size).toBe(1);
@@ -147,12 +147,12 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, confirm);
 
     const text = bot.lastText();
-    expect(text).toContain('Квитанция');
-    expect(text).toContain('В ожидании');
+    expect(text).toContain('Receipt');
+    expect(text).toContain('Pending');
     expect(text).toContain(ADDRESS);
     expect(text).toContain(`ID: <code>${confirm.slice(2)}</code>`);
     expect(text).toContain('mock-payin-address-');
-    expect(text).toContain('Тестовый режим');
+    expect(text).toContain('Test mode');
     const exchange = [...bot.exchangeRepository.rows.values()][0];
     expect(exchange?.status).toBe('WAITING_DEPOSIT');
   });
@@ -163,7 +163,7 @@ describe('бот: создание обмена', () => {
 
     await bot.pressButton(USER, confirm);
 
-    expect(bot.lastText()).toContain('уже обработан');
+    expect(bot.lastText()).toContain('already processed');
     expect([...bot.exchangeRepository.rows.values()][0]?.status).toBe('WAITING_DEPOSIT');
   });
 
@@ -173,7 +173,7 @@ describe('бот: создание обмена', () => {
 
     await bot.pressButton(USER, `x:${exchangeId}`);
 
-    expect(bot.lastText()).toContain('Обмен отменён');
+    expect(bot.lastText()).toContain('Exchange cancelled');
     expect(bot.exchangeRepository.rows.get(exchangeId)?.status).toBe('EXPIRED');
     // Подтвердить отменённый обмен нельзя.
     await bot.pressButton(USER, confirm);
@@ -185,12 +185,12 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, 'f:usdt:trx');
     await bot.pressButton(USER, 'u:a');
     await bot.pressButton(USER, 't:xrp:xrp');
-    expect(bot.lastText()).toContain('Введите сумму');
+    expect(bot.lastText()).toContain('Enter the amount');
     expect(bot.lastButtons()).not.toContain('r:F');
     expect(bot.lastButtons()).not.toContain('r:X');
 
     await bot.pressButton(USER, 'r:X');
-    expect(bot.lastText()).toContain('устарела');
+    expect(bot.lastText()).toContain('out of date');
   });
 
   it('для валюты с необязательным memo ставит «Пропустить» рядом с отменой', async () => {
@@ -201,7 +201,7 @@ describe('бот: создание обмена', () => {
     await bot.sendText(USER, '10');
     await bot.sendText(USER, ADDRESS);
 
-    expect(bot.lastText()).toContain('нажмите «Пропустить»');
+    expect(bot.lastText()).toContain('press Skip');
     const markup = bot.last().payload.reply_markup as {
       inline_keyboard: { callback_data?: string }[][];
     };
@@ -223,7 +223,7 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, 't:xrp:xrp');
     await bot.sendText(USER, '10');
     await bot.sendText(USER, ADDRESS);
-    expect(bot.lastText()).toContain('нужен Memo/Tag');
+    expect(bot.lastText()).toContain('needs a Memo/Tag');
     expect(bot.lastButtons()).not.toContain('s:skip');
 
     await bot.sendText(USER, '12345');
@@ -231,7 +231,7 @@ describe('бот: создание обмена', () => {
     const exchange = [...bot.exchangeRepository.rows.values()][0];
     expect(exchange?.payoutExtraId).toBe('12345');
     expect(exchange?.rateType).toBe('FLOATING');
-    expect(bot.lastText()).toContain('Курс: плавающий');
+    expect(bot.lastText()).toContain('Rate: floating');
     expect(bot.lastText()).toContain('Memo/Tag: <code>12345</code>');
   });
 
@@ -240,17 +240,17 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, 'f:usdt:trx');
     await bot.pressButton(USER, 'u:a');
     await bot.pressButton(USER, 't:btc:btc');
-    expect(bot.lastText()).toContain('Минимум: <b>0.0001</b>');
+    expect(bot.lastText()).toContain('Minimum: <b>0.0001</b>');
     expect(bot.lastText()).not.toContain('100</code>');
 
     await bot.sendText(USER, 'много');
-    expect(bot.lastText()).toContain('Это не сумма');
+    expect(bot.lastText()).toContain('This is not an amount');
 
     await bot.sendText(USER, '0.000001');
-    expect(bot.lastText()).toContain('меньше минимума');
+    expect(bot.lastText()).toContain('below the minimum');
 
     await bot.sendText(USER, '5000000');
-    expect(bot.lastText()).toContain('больше максимума');
+    expect(bot.lastText()).toContain('above the maximum');
     expect(bot.exchangeRepository.rows.size).toBe(0);
   });
 
@@ -263,7 +263,7 @@ describe('бот: создание обмена', () => {
 
     await bot.sendText(USER, '<script>alert(1)</script>');
 
-    expect(bot.lastText()).toContain('некорректно');
+    expect(bot.lastText()).toContain('looks invalid');
     expect(bot.exchangeRepository.rows.size).toBe(0);
   });
 
@@ -290,13 +290,13 @@ describe('бот: создание обмена', () => {
     await live.sendText(USER, '20');
     await live.sendText(USER, 'jhghghhghgfgdgdgdg');
 
-    expect(live.lastText()).toContain('не похож на кошелёк');
+    expect(live.lastText()).toContain('does not look like a');
     expect(live.lastText()).toContain('SOL');
     expect(live.exchangeRepository.rows.size).toBe(0);
 
     await live.sendText(USER, 'So11111111111111111111111111111111111111112');
-    expect(live.lastText()).toContain('Куда придут средства');
-    expect(live.lastText()).toContain('Сейчас сюда ничего не отправляйте.');
+    expect(live.lastText()).toContain('Where the funds will arrive');
+    expect(live.lastText()).toContain('Do not send anything here yet.');
     expect(live.lastText()).toContain('So11111111111111111111111111111111111111112');
     expect(live.exchangeRepository.rows.size).toBe(1);
   });
@@ -308,7 +308,7 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, 'u:a');
     await bot.pressButton(USER, 't:xrp:xrp');
 
-    expect(bot.lastText()).toContain('недоступна');
+    expect(bot.lastText()).toContain('unavailable');
     expect(bot.exchangeRepository.rows.size).toBe(0);
   });
 
@@ -319,7 +319,7 @@ describe('бот: создание обмена', () => {
     await bot.pressButton(USER, 'm:menu');
     await bot.pressButton(USER, 't:btc:btc');
 
-    expect(bot.lastText()).toContain('устарела');
+    expect(bot.lastText()).toContain('out of date');
   });
 
   it('на подтверждении просроченной котировки просит начать новый обмен и не создаёт его у провайдера', async () => {
@@ -335,7 +335,7 @@ describe('бот: создание обмена', () => {
 
     await bot.pressButton(USER, confirm);
 
-    expect(bot.lastText()).toContain('Котировка истекла. Начните новый обмен.');
+    expect(bot.lastText()).toContain('The quote has expired. Start a new exchange.');
     expect(bot.exchangeRepository.rows.get(exchangeId)?.status).toBe('EXPIRED');
     expect(bot.exchangeRepository.rows.get(exchangeId)?.providerExchangeId).toBeNull();
     expect(create).not.toHaveBeenCalled();
@@ -358,13 +358,13 @@ describe('бот: мои обмены', () => {
     await bot.pressButton(USER, 'm:list');
     expect(bot.lastButtons()).toContain(`o:${exchangeId}`);
     expect(bot.lastButtons()).not.toContain(callbackData.listPage(1));
-    expect(bot.lastText()).not.toContain('Страница');
+    expect(bot.lastText()).not.toContain('Page ');
 
     await bot.pressButton(USER, `o:${exchangeId}`);
     expect(bot.lastText()).toContain('USDT → BTC');
 
     await bot.pressButton(OTHER_USER, `o:${exchangeId}`);
-    expect(bot.lastText()).toContain('Обмен не найден');
+    expect(bot.lastText()).toContain('Exchange not found');
     await bot.pressButton(OTHER_USER, `c:${exchangeId}`);
     expect([...bot.exchangeRepository.rows.values()][0]?.status).toBe('AWAITING_CONFIRMATION');
   });
@@ -376,8 +376,8 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:list');
 
-    expect(bot.lastText()).toContain('Жду адрес, обмен ещё не создан.');
-    expect(bot.lastText()).toContain('Ваши обмены');
+    expect(bot.lastText()).toContain('Waiting for the address. The exchange is not created yet.');
+    expect(bot.lastText()).toContain('Your exchanges');
     expect(bot.lastButtons()).toEqual(expect.arrayContaining([`o:${exchangeId}`, 'm:go', 'm:xa']));
     expect(bot.exchangeRepository.rows.size).toBe(1);
   });
@@ -388,7 +388,7 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:go');
 
-    expect(bot.lastText()).toContain('Отправьте адрес кошелька');
+    expect(bot.lastText()).toContain('wallet address that should receive');
     expect(bot.exchangeRepository.rows.size).toBe(0);
 
     await bot.sendText(USER, ADDRESS);
@@ -401,10 +401,10 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:xa');
 
-    expect(bot.lastText()).toContain('пока нет обменов');
-    expect(bot.lastText()).not.toContain('Жду адрес');
+    expect(bot.lastText()).toContain('no exchanges yet');
+    expect(bot.lastText()).not.toContain('Waiting for the address');
     await bot.sendText(USER, ADDRESS);
-    expect(bot.lastText()).toContain('Не понял');
+    expect(bot.lastText()).toContain('did not understand');
     expect(bot.exchangeRepository.rows.size).toBe(0);
   });
 
@@ -460,7 +460,7 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:list');
 
-    expect(bot.lastText()).toContain('Страница 1 из 2.');
+    expect(bot.lastText()).toContain('Page 1 of 2.');
     expect(bot.lastButtons()).toContain(`o:${newest}`);
     expect(bot.lastButtons()).not.toContain(`o:${oldest}`);
     expect(bot.lastButtons()).not.toContain(`o:${stranger.exchange.id}`);
@@ -469,7 +469,7 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, callbackData.listPage(1));
 
-    expect(bot.lastText()).toContain('Страница 2 из 2.');
+    expect(bot.lastText()).toContain('Page 2 of 2.');
     expect(bot.lastButtons()).toContain(`o:${oldest}`);
     expect(bot.lastButtons()).not.toContain(`o:${newest}`);
     expect(bot.lastButtons()).toContain(callbackData.listPage(0));
@@ -477,7 +477,7 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, callbackData.listPage(9));
 
-    expect(bot.lastText()).toContain('Страница 2 из 2.');
+    expect(bot.lastText()).toContain('Page 2 of 2.');
     expect(bot.lastButtons()).toContain(`o:${oldest}`);
 
     await bot.pressButton(USER, `o:${oldest}`);
@@ -485,7 +485,7 @@ describe('бот: мои обмены', () => {
 
     await bot.pressButton(USER, 'm:list');
     expect(bot.lastButtons()).toContain(`o:${newest}`);
-    expect(bot.lastText()).toContain('Страница 1 из 2.');
+    expect(bot.lastText()).toContain('Page 1 of 2.');
   });
 });
 
@@ -494,13 +494,13 @@ describe('бот: поиск валюты', () => {
     await bot.pressButton(USER, 'm:new');
     await bot.sendText(USER, 'zzz');
 
-    expect(bot.lastText()).toContain('Ничего не найдено');
+    expect(bot.lastText()).toContain('Nothing found');
     expect(bot.lastButtons()).toContain('m:menu');
     expect(bot.lastButtons()).not.toContain('f:btc:btc');
 
     await bot.sendText(USER, 'btc');
 
-    expect(bot.lastText()).toContain('Совпадения');
+    expect(bot.lastText()).toContain('Matches for');
     expect(bot.lastButtons()).toContain('f:btc');
     expect(bot.lastButtons()).not.toContain('f:btc:btc');
     expect(bot.lastButtons()).not.toContain('f:eth');
@@ -511,17 +511,17 @@ describe('бот: поиск валюты', () => {
     expect(bot.lastButtons()).toContain('f:usdt:trx');
     expect(bot.lastButtons()).toContain('f:btc:btc');
     expect(bot.lastButtons()).not.toContain('f:usdt');
-    expect(bot.lastText()).not.toContain('Выберите сеть');
+    expect(bot.lastText()).not.toContain('Choose the network');
 
     await bot.pressButton(USER, 'u:h');
-    expect(bot.lastText()).toContain('Актуальные монеты');
+    expect(bot.lastText()).toContain('Popular coins');
     expect(bot.lastButtons()).toContain('f:usdt');
     expect(bot.lastButtons()).toContain('f:btc');
     expect(bot.lastButtons()).not.toContain('f:usdt:trx');
 
     await bot.pressButton(USER, 'f:btc');
-    expect(bot.lastText()).toContain('Какую монету хотите получить');
-    expect(bot.lastText()).not.toContain('Выберите сеть');
+    expect(bot.lastText()).toContain('Which coin do you want to receive');
+    expect(bot.lastText()).not.toContain('Choose the network');
   });
 
   it('TRX не спрашивает сеть, а USDT из всех валют открывает её', async () => {
@@ -561,8 +561,8 @@ describe('бот: поиск валюты', () => {
     );
 
     await catalog.pressButton(USER, 'f:trx:trx');
-    expect(catalog.lastText()).toContain('Какую монету хотите получить');
-    expect(catalog.lastText()).not.toContain('Выберите сеть');
+    expect(catalog.lastText()).toContain('Which coin do you want to receive');
+    expect(catalog.lastText()).not.toContain('Choose the network');
 
     await catalog.pressButton(USER, 'm:new');
     await catalog.pressButton(USER, 'u:h');
@@ -571,12 +571,12 @@ describe('бот: поиск валюты', () => {
     expect(catalog.lastButtons()).not.toContain('f:trx:trx');
 
     await catalog.pressButton(USER, 'f:trx');
-    expect(catalog.lastText()).not.toContain('Выберите сеть');
+    expect(catalog.lastText()).not.toContain('Choose the network');
 
     await catalog.pressButton(USER, 'm:new');
     await catalog.pressButton(USER, 'u:h');
     await catalog.pressButton(USER, 'f:usdt');
-    expect(catalog.lastText()).toContain('Выберите сеть');
+    expect(catalog.lastText()).toContain('Choose the network');
     expect(catalog.lastButtons()).toEqual(
       expect.arrayContaining(['f:usdt:trx', 'f:usdt:bsc', 'u:b']),
     );
@@ -584,9 +584,9 @@ describe('бот: поиск валюты', () => {
 
   it('команда /btc выбирает монету так же, как кнопка', async () => {
     await bot.pressButton(USER, 'm:new');
-    expect(bot.lastText()).toContain('<b>Отправить</b>');
-    expect(bot.lastText()).toContain('<b>💸 Что вы отдаёте?</b>');
-    expect(bot.lastText()).toContain('Эту монету вы отправите на обмен.');
+    expect(bot.lastText()).toContain('<b>Send</b>');
+    expect(bot.lastText()).toContain('<b>💸 What are you sending?</b>');
+    expect(bot.lastText()).toContain('You will send this coin to the exchange.');
 
     const menu = bot.calls.find((call) => call.method === 'setMyCommands');
     const commands = menu?.payload.commands as { command: string }[] | undefined;
@@ -599,15 +599,15 @@ describe('бот: поиск валюты', () => {
     const notice = bot
       .messages()
       .map((call) => String(call.payload.text))
-      .find((line) => line.includes('Вы выбрали'));
-    expect(notice).toContain('✅ Вы выбрали <b>BTC</b>.');
-    expect(notice).toContain('следующую монету');
-    expect(text).toContain('<blockquote>Отдаёте\n<b>BTC</b></blockquote>');
-    expect(text).toContain('<b>🪙 Какую монету хотите получить?</b>');
-    expect(text).toContain('На неё придёт обмен.');
-    expect(text).toContain('Базовые пары — кнопками ниже.');
-    expect(text).toContain('Нажмите «/» и введите тикер — появятся подсказки.');
-    expect(text).toContain('Остальные монеты — кнопка «Все валюты».');
+      .find((line) => line.includes('You chose'));
+    expect(notice).toContain('✅ You chose <b>BTC</b>.');
+    expect(notice).toContain('the next coin');
+    expect(text).toContain('<blockquote>You send\n<b>BTC</b></blockquote>');
+    expect(text).toContain('<b>🪙 Which coin do you want to receive?</b>');
+    expect(text).toContain('The exchange will arrive in this coin.');
+    expect(text).toContain('Basic pairs are the buttons below.');
+    expect(text).toContain('Press “/” and type a ticker — suggestions will appear.');
+    expect(text).toContain('Other coins are under All coins.');
     expect(bot.lastButtons()).toContain('t:usdt:trx');
     expect(bot.lastButtons()).not.toContain('t:eth');
   });
@@ -621,7 +621,7 @@ describe('бот: поиск валюты', () => {
     expect(resets()).toBe(0);
 
     await bot.sendText(USER, '/btc');
-    expect(bot.lastText()).toContain('Какую монету хотите получить');
+    expect(bot.lastText()).toContain('Which coin do you want to receive');
     expect(resets()).toBe(0);
 
     await bot.pressButton(USER, 'm:menu');
@@ -642,11 +642,11 @@ describe('бот: поиск валюты', () => {
     await bot.pressButton(USER, 'u:a');
     await bot.pressButton(USER, 't:btc:btc');
     expect(resets()).toBe(beforePair + 1);
-    expect(bot.lastText()).toContain('Введите сумму');
+    expect(bot.lastText()).toContain('Enter the amount');
 
     await bot.sendText(USER, '/btc');
-    expect(bot.lastText()).toContain('Не понял');
-    expect(bot.lastText()).not.toContain('Какую монету хотите получить');
+    expect(bot.lastText()).toContain('did not understand');
+    expect(bot.lastText()).not.toContain('Which coin do you want to receive');
   });
 });
 
@@ -660,8 +660,8 @@ describe('бот: тестовый режим', () => {
     await bot.pressButton(USER, `d:${exchangeId}`);
 
     expect(bot.exchangeRepository.rows.get(exchangeId)?.status).toBe('CONFIRMING');
-    expect(bot.lastText()).toContain('В ожидании');
-    expect(bot.lastText()).not.toContain('Успешно');
+    expect(bot.lastText()).toContain('Pending');
+    expect(bot.lastText()).not.toContain('Successful');
   });
 
   it('проходит весь путь до завершения', async () => {
@@ -674,9 +674,9 @@ describe('бот: тестовый режим', () => {
     }
 
     expect(bot.exchangeRepository.rows.get(exchangeId)?.status).toBe('FINISHED');
-    expect(bot.lastText()).toContain('Получено');
-    expect(bot.lastText()).toContain('Успешно');
-    expect(bot.lastText()).not.toContain('В ожидании');
+    expect(bot.lastText()).toContain('Received');
+    expect(bot.lastText()).toContain('Successful');
+    expect(bot.lastText()).not.toContain('Pending');
     expect(bot.lastButtons()).not.toContain(`d:${exchangeId}`);
   });
 });

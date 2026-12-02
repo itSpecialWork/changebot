@@ -29,11 +29,11 @@ export function localWidgetPageUrl(host: string, port: number): string {
 function widgetPageHtml(): string {
   const src = WIDGET_EMBED_URL.replaceAll('&', '&amp;');
   return `<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Обмен</title>
+    <title>Exchange</title>
     <style>
       html,
       body {

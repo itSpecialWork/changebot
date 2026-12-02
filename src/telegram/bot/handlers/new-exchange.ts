@@ -25,6 +25,9 @@ import {
   formatDecimal,
   parseDecimal,
 } from '../../../domain/shared/decimal-string.js';
+import { storedUiLocale } from '../../../domain/users/ui-locale.js';
+import { botCopy } from '../../../i18n/bot/index.js';
+import type { BotCopy } from '../../../i18n/bot/types.js';
 import type { BotContext, BotDependencies, CurrencyChoice, NewExchangeFlow } from '../context.js';
 import {
   clearCurrencyCommands,
@@ -58,55 +61,58 @@ function label(choice: CurrencyChoice): string {
   return formatCurrency(choice.ticker, choice.network);
 }
 
-const MAX_CURRENCY_QUERY = 32;
-
-function receiveAmountPrompt(currencyLabel: string): string {
-  return [
-    `Введите сумму, которую хотите получить, в <b>${escapeHtml(currencyLabel)}</b>.`,
-    'Курс будет фиксированным. Сколько отправить, посчитаем следом: это больше введённого.',
-  ].join('\n');
+function copyOf(ctx: BotContext): BotCopy {
+  return botCopy(storedUiLocale(ctx.appUser.languageCode));
 }
 
-function amountPrompt(currencyLabel: string, range: ProviderAmountRange | undefined): string {
-  const lines = [`Введите сумму, которую хотите отдать, в <b>${escapeHtml(currencyLabel)}</b>.`];
+const MAX_CURRENCY_QUERY = 32;
+
+function receiveAmountPrompt(copy: BotCopy, currencyLabel: string): string {
+  return [copy.flow.receiveIntro(escapeHtml(currencyLabel)), copy.flow.receiveFixed].join('\n');
+}
+
+function amountPrompt(
+  copy: BotCopy,
+  currencyLabel: string,
+  range: ProviderAmountRange | undefined,
+): string {
+  const lines = [copy.flow.sendIntro(escapeHtml(currencyLabel))];
   if (range === undefined) {
-    lines.push(
-      'Допустимый диапазон сейчас недоступен. Введите положительное число — мы проверим его.',
-    );
+    lines.push(copy.flow.rangeUnavailable);
     return lines.join('\n');
   }
-  lines.push(`Минимум: <b>${escapeHtml(range.minAmount)}</b>.`);
+  lines.push(copy.flow.minimum(escapeHtml(range.minAmount)));
   if (range.maxAmount !== null) {
-    lines.push(`Максимум: <b>${escapeHtml(range.maxAmount)}</b>.`);
+    lines.push(copy.flow.maximum(escapeHtml(range.maxAmount)));
   }
-  lines.push('Сумма вне этого диапазона не будет принята.');
+  lines.push(copy.flow.outsideRange);
   return lines.join('\n');
 }
 
-function invalidAmountText(flow: NewExchangeFlow): string {
+function invalidAmountText(copy: BotCopy, flow: NewExchangeFlow): string {
   const min = flow.amountRange?.minAmount;
-  if (min === undefined) {
-    return 'Это не сумма. Введите положительное число.';
-  }
-  return `Это не сумма. Введите положительное число не меньше минимума <b>${escapeHtml(min)}</b>.`;
+  if (min === undefined) return copy.flow.notAmount;
+  return copy.flow.notAmountMin(escapeHtml(min));
 }
 
 /** Сумма уже разобрана. undefined — она внутри известного диапазона или диапазон неизвестен. */
-function amountOutOfRangeText(amount: string, flow: NewExchangeFlow): string | undefined {
+function amountOutOfRangeText(
+  copy: BotCopy,
+  amount: string,
+  flow: NewExchangeFlow,
+): string | undefined {
   const range = flow.amountRange;
   const currency = flow.from ? label(flow.from) : '';
-  if (compareDecimal(amount, '0') === 0) {
-    return 'Сумма должна быть больше нуля.';
-  }
+  if (compareDecimal(amount, '0') === 0) return copy.flow.amountZero;
   if (range !== undefined && compareDecimal(amount, range.minAmount) < 0) {
-    return `Сумма меньше минимума для этой пары: <b>${escapeHtml(range.minAmount)} ${escapeHtml(currency)}</b>.`;
+    return copy.flow.belowMin(escapeHtml(range.minAmount), escapeHtml(currency));
   }
   if (
     range?.maxAmount !== undefined &&
     range.maxAmount !== null &&
     compareDecimal(amount, range.maxAmount) > 0
   ) {
-    return `Сумма больше максимума для этой пары: <b>${escapeHtml(range.maxAmount)} ${escapeHtml(currency)}</b>.`;
+    return copy.flow.aboveMax(escapeHtml(range.maxAmount), escapeHtml(currency));
   }
   return undefined;
 }
@@ -134,72 +140,52 @@ function resetTokenList(flow: NewExchangeFlow): void {
 }
 
 /** Подсказка под вопросом. Курсив отделяет её от заголовка, пустая строка даёт паузу. */
-function currencyHint(flow: NewExchangeFlow, selection: CurrencySelection): string {
+function currencyHint(copy: BotCopy, flow: NewExchangeFlow, selection: CurrencySelection): string {
   if (selection.mode === 'search') {
     const query = selection.stage === 'network' ? flow.networkQuery : flow.currencyQuery;
-    return `Совпадения по <code>${escapeHtml(query)}</code>.`;
+    return copy.flow.searchMatches(escapeHtml(query));
   }
   if (selection.stage === 'network') return '';
-  if (selection.mode === 'base') {
-    return [
-      'Базовые пары — кнопками ниже.',
-      '',
-      '<i>Нажмите «/» и введите тикер — появятся подсказки.</i>',
-      '<i>Остальные монеты — кнопка «Все валюты».</i>',
-    ].join('\n');
-  }
-  if (selection.mode === 'popular') {
-    return [
-      'Актуальные монеты — кнопками ниже.',
-      '',
-      '<i>Сеть спросим, только если у монеты их несколько.</i>',
-      '<i>Нажмите «/» и введите тикер — появятся подсказки.</i>',
-    ].join('\n');
-  }
-  return [
-    'Полный список.',
-    '',
-    '<i>Листайте страницы или нажмите «/» и введите тикер.</i>',
-    '<i>«Актуальные» вернёт короткий список.</i>',
-  ].join('\n');
+  if (selection.mode === 'base') return copy.flow.baseHint;
+  if (selection.mode === 'popular') return copy.flow.popularHint;
+  return copy.flow.allHint;
 }
 
 function currencyStepText(
+  copy: BotCopy,
   step: 'from' | 'to',
   flow: NewExchangeFlow,
   selection: CurrencySelection,
 ): string {
   if (selection.mode === 'search' && selection.items.length === 0) {
     const network = selection.stage === 'network';
-    const example = network ? 'trx' : 'btc';
-    const back = network ? '«Назад»' : '«Базовые»';
-    const kind = network ? 'сеть' : 'тикер';
-    return `Ничего не найдено.\n\nВведите ${kind}, например <code>${example}</code>, или нажмите ${back}.`;
+    return copy.flow.nothingFound(
+      network ? copy.flow.kindNetwork : copy.flow.kindTicker,
+      network ? 'trx' : 'btc',
+      network ? copy.flow.backWord : copy.flow.basicWord,
+    );
   }
 
   const lines: string[] = [];
   if (step === 'to' && flow.from) {
-    lines.push(`<blockquote>Отдаёте\n<b>${escapeHtml(label(flow.from))}</b></blockquote>`, '');
+    lines.push(copy.flow.sendingQuote(escapeHtml(label(flow.from))), '');
   } else if (step === 'from' && selection.stage === 'token') {
-    lines.push(flow.direction === 'receive' ? '<b>Получить</b>' : '<b>Отправить</b>', '');
+    lines.push(
+      flow.direction === 'receive' ? copy.flow.directionReceive : copy.flow.directionSend,
+      '',
+    );
   }
 
   if (selection.stage === 'network') {
     const ticker = escapeHtml((flow.pendingTicker ?? '').toUpperCase());
-    lines.push(`Монета\n<b>${ticker}</b>`, '', '<b>Выберите сеть.</b>');
+    lines.push(copy.flow.chooseNetwork(ticker));
   } else if (step === 'from') {
-    lines.push(
-      '<b>💸 Что вы отдаёте?</b>',
-      'Эту монету вы отправите на обмен. Выберите её кнопкой ниже.',
-    );
+    lines.push(copy.flow.whatSendingTitle, copy.flow.whatSendingBody);
   } else {
-    lines.push(
-      '<b>🪙 Какую монету хотите получить?</b>',
-      'На неё придёт обмен. Выберите её кнопкой ниже.',
-    );
+    lines.push(copy.flow.whatReceivingTitle, copy.flow.whatReceivingBody);
   }
 
-  const hint = currencyHint(flow, selection);
+  const hint = currencyHint(copy, flow, selection);
   if (hint !== '') lines.push('', hint);
   return lines.join('\n');
 }
@@ -210,7 +196,8 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
   async function staleButton(ctx: BotContext): Promise<void> {
     ctx.session.flow = undefined;
     await clearCurrencyCommands(ctx, deps.logger);
-    await show(ctx, 'Эта кнопка устарела. Начните заново.', mainMenuKeyboard(deps.widgetButton));
+    const copy = copyOf(ctx);
+    await show(ctx, copy.flow.stale, mainMenuKeyboard(deps.widgetButton, copy.buttons));
   }
 
   async function leaveCurrencyMenu(ctx: BotContext, flow: NewExchangeFlow): Promise<void> {
@@ -221,18 +208,24 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
 
   /** Ошибка котировки: недоступная пара сбрасывает диалог, сумма и сбой оставляют шаг. */
   async function reportQuoteFailure(ctx: BotContext, error: unknown): Promise<void> {
+    const copy = copyOf(ctx);
+    const locale = storedUiLocale(ctx.appUser.languageCode);
     if (error instanceof ExchangeProviderError && error.code === 'PAIR_NOT_SUPPORTED') {
       ctx.session.flow = undefined;
       await reply(
         ctx,
-        escapeHtml(describeFailure(error) ?? ''),
-        mainMenuKeyboard(deps.widgetButton),
+        escapeHtml(describeFailure(error, locale) ?? ''),
+        mainMenuKeyboard(deps.widgetButton, copy.buttons),
       );
       return;
     }
-    const message = describeFailure(error);
+    const message = describeFailure(error, locale);
     if (message === undefined) throw error;
-    await reply(ctx, `${escapeHtml(message)}\nОтправьте сумму ещё раз.`, cancelFlowKeyboard());
+    await reply(
+      ctx,
+      `${escapeHtml(message)}\n${copy.errors.retryAmount}`,
+      cancelFlowKeyboard(copy.buttons),
+    );
   }
 
   async function findCurrency(
@@ -248,18 +241,14 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
   }
 
   /** Отдельное сообщение: выбранная монета остаётся в чате, кнопки уезжают ниже. */
-  function chosenFromNotice(choice: CurrencyChoice): string {
-    const name = escapeHtml(label(choice));
-    return [
-      `✅ Вы выбрали <b>${name}</b>.`,
-      'Теперь выберите следующую монету — ту, которую хотите получить.',
-    ].join('\n');
+  function chosenFromNotice(copy: BotCopy, choice: CurrencyChoice): string {
+    return copy.flow.choseFrom(escapeHtml(label(choice)));
   }
 
   async function announceFromChoice(ctx: BotContext, flow: NewExchangeFlow): Promise<void> {
     const from = flow.from;
     if (!from) return;
-    const text = chosenFromNotice(from);
+    const text = chosenFromNotice(copyOf(ctx), from);
     const messageId = ctx.callbackQuery?.message?.message_id ?? flow.screenMessageId;
     const chatId = ctx.chat?.id;
     if (messageId !== undefined && chatId !== undefined) {
@@ -329,10 +318,11 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
         flow.commandMenuKey = menuKey;
       }
     }
+    const copy = copyOf(ctx);
     const messageId = await show(
       ctx,
-      currencyStepText(flow.step, flow, selection),
-      currencyKeyboard(flow.step, selection),
+      currencyStepText(copy, flow.step, flow, selection),
+      currencyKeyboard(flow.step, selection, copy.buttons),
       forceNew || ctx.callbackQuery ? undefined : flow.screenMessageId,
       forceNew,
     );
@@ -348,8 +338,9 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
     flow.step = 'amount';
     delete flow.amountRange;
     delete flow.depositAmount;
+    const copy = copyOf(ctx);
     if (flow.direction === 'receive') {
-      await show(ctx, receiveAmountPrompt(label(to)), cancelFlowKeyboard());
+      await show(ctx, receiveAmountPrompt(copy, label(to)), cancelFlowKeyboard(copy.buttons));
       return;
     }
     try {
@@ -363,17 +354,22 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
     } catch (error) {
       if (error instanceof ExchangeProviderError && error.code === 'PAIR_NOT_SUPPORTED') {
         ctx.session.flow = undefined;
+        const failed = copyOf(ctx);
         await reply(
           ctx,
-          escapeHtml(describeFailure(error) ?? ''),
-          mainMenuKeyboard(deps.widgetButton),
+          escapeHtml(describeFailure(error, storedUiLocale(ctx.appUser.languageCode)) ?? ''),
+          mainMenuKeyboard(deps.widgetButton, failed.buttons),
         );
         return;
       }
       if (!(error instanceof ExchangeProviderError)) throw error;
       deps.logger.warn({ code: error.code }, 'Amount range is unavailable');
     }
-    await show(ctx, amountPrompt(label(from), flow.amountRange), cancelFlowKeyboard());
+    await show(
+      ctx,
+      amountPrompt(copy, label(from), flow.amountRange),
+      cancelFlowKeyboard(copy.buttons),
+    );
   }
 
   /** Создаёт черновик, получает котировку и показывает карточку подтверждения. */
@@ -413,21 +409,23 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
     });
     ctx.session.flow = undefined;
 
+    const copy = copyOf(ctx);
+    const locale = storedUiLocale(ctx.appUser.languageCode);
     try {
       const exchange = await deps.exchanges.prepareConfirmation(ctx.appUser.id, draft.id);
       await reply(
         ctx,
-        renderExchangeCard(exchange, { demo }),
-        exchangeCardKeyboard(exchange, { demo }),
+        renderExchangeCard(exchange, { demo, locale }),
+        exchangeCardKeyboard(exchange, { demo, labels: copy.buttons }),
       );
     } catch (error) {
-      const text = describeFailure(error);
+      const text = describeFailure(error, locale);
       if (text === undefined) throw error;
       // Черновик сохранён: его можно продолжить из карточки.
       await reply(
         ctx,
-        `${escapeHtml(text)}\n\n${renderExchangeCard(draft, { demo })}`,
-        exchangeCardKeyboard(draft, { demo }),
+        `${escapeHtml(text)}\n\n${renderExchangeCard(draft, { demo, locale })}`,
+        exchangeCardKeyboard(draft, { demo, labels: copy.buttons }),
       );
     }
   }
@@ -438,14 +436,15 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
       await staleButton(ctx);
       return;
     }
+    const copy = copyOf(ctx);
     const amount = readAmount(text);
     if (amount === undefined) {
-      await reply(ctx, invalidAmountText(flow), cancelFlowKeyboard());
+      await reply(ctx, invalidAmountText(copy, flow), cancelFlowKeyboard(copy.buttons));
       return;
     }
-    const outOfRange = amountOutOfRangeText(amount, flow);
+    const outOfRange = amountOutOfRangeText(copy, amount, flow);
     if (outOfRange !== undefined) {
-      await reply(ctx, outOfRange, cancelFlowKeyboard());
+      await reply(ctx, outOfRange, cancelFlowKeyboard(copy.buttons));
       return;
     }
 
@@ -473,21 +472,24 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
     if (receive) flow.depositAmount = normalized;
     flow.step = 'address';
     const approx = !receive && rateType === 'FLOATING' ? '≈ ' : '';
+    const locale = storedUiLocale(ctx.appUser.languageCode);
+    const toText = escapeHtml(label(to));
+    const fromText = escapeHtml(label(from));
     await reply(
       ctx,
       receive
         ? [
-            `Адресат получит <b>${escapeHtml(toAmount)} ${escapeHtml(label(to))}</b>.`,
-            `К отправке: <b>${escapeHtml(normalized)} ${escapeHtml(label(from))}</b>.`,
+            copy.flow.recipientGets(escapeHtml(toAmount), toText),
+            copy.flow.toSend(escapeHtml(normalized), fromText),
             '',
-            payoutPrompt(label(to), demo),
+            payoutPrompt(label(to), demo, locale),
           ].join('\n')
         : [
-            `По текущему курсу вы получите <b>${approx}${escapeHtml(toAmount)} ${escapeHtml(label(to))}</b>.`,
+            copy.flow.atRate(`${approx}${escapeHtml(toAmount)}`, toText),
             '',
-            payoutPrompt(label(to), demo),
+            payoutPrompt(label(to), demo, locale),
           ].join('\n'),
-      cancelFlowKeyboard(),
+      cancelFlowKeyboard(copy.buttons),
     );
   }
 
@@ -497,20 +499,17 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
       await staleButton(ctx);
       return;
     }
+    const copy = copyOf(ctx);
     const address = parseAddressInput(text);
     if (address === undefined) {
-      await reply(
-        ctx,
-        'Адрес выглядит некорректно. Проверьте его и отправьте ещё раз.',
-        cancelFlowKeyboard(),
-      );
+      await reply(ctx, copy.flow.addressInvalid, cancelFlowKeyboard(copy.buttons));
       return;
     }
     if (!demo && !matchesPayoutAddressShape(to.network, address)) {
       await reply(
         ctx,
-        `Адрес не похож на кошелёк <b>${escapeHtml(label(to))}</b>. Проверьте сеть и отправьте его ещё раз.`,
-        cancelFlowKeyboard(),
+        copy.flow.addressShape(escapeHtml(label(to))),
+        cancelFlowKeyboard(copy.buttons),
       );
       return;
     }
@@ -524,15 +523,11 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
     if (to.extraId === 'required') {
       await reply(
         ctx,
-        `Для ${escapeHtml(label(to))} нужен Memo/Tag. Отправьте его.`,
-        cancelFlowKeyboard(),
+        copy.flow.memoRequired(escapeHtml(label(to))),
+        cancelFlowKeyboard(copy.buttons),
       );
     } else {
-      await reply(
-        ctx,
-        'Если для вашего кошелька нужен Memo/Tag, отправьте его. Иначе нажмите «Пропустить».',
-        skipExtraIdKeyboard(),
-      );
+      await reply(ctx, copy.flow.memoOptional, skipExtraIdKeyboard(copy.buttons));
     }
   }
 
@@ -543,11 +538,8 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
   ): Promise<void> {
     const query = text.trim().toLowerCase();
     if (query.length > MAX_CURRENCY_QUERY) {
-      await reply(
-        ctx,
-        'Слишком длинный запрос. Введите короткий тикер, например <code>btc</code>.',
-        cancelFlowKeyboard(),
-      );
+      const copy = copyOf(ctx);
+      await reply(ctx, copy.flow.queryTooLong, cancelFlowKeyboard(copy.buttons));
       return;
     }
     if (flow.currencyStage === 'network') {
@@ -561,12 +553,15 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
   }
 
   async function onExtraId(ctx: BotContext, flow: NewExchangeFlow, text: string): Promise<void> {
+    const copy = copyOf(ctx);
     const extraId = parseExtraIdInput(text);
     if (extraId === undefined) {
       await reply(
         ctx,
-        'Memo/Tag выглядит некорректно. Проверьте и отправьте ещё раз.',
-        flow.to?.extraId === 'optional' ? skipExtraIdKeyboard() : cancelFlowKeyboard(),
+        copy.flow.memoInvalid,
+        flow.to?.extraId === 'optional'
+          ? skipExtraIdKeyboard(copy.buttons)
+          : cancelFlowKeyboard(copy.buttons),
       );
       return;
     }
@@ -737,7 +732,12 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
         await staleButton(ctx);
         return;
       }
-      await show(ctx, payoutPrompt(label(to), demo), cancelFlowKeyboard());
+      const copy = copyOf(ctx);
+      await show(
+        ctx,
+        payoutPrompt(label(to), demo, storedUiLocale(ctx.appUser.languageCode)),
+        cancelFlowKeyboard(copy.buttons),
+      );
     },
 
     /** Снимает ожидание адреса. Другой шаг диалога не трогает. */
@@ -778,8 +778,10 @@ export function createNewExchangeHandlers(deps: BotDependencies) {
         case 'extra_id':
           await onExtraId(ctx, flow, text);
           break;
-        default:
-          await reply(ctx, 'Выберите вариант кнопкой в сообщении выше.', cancelFlowKeyboard());
+        default: {
+          const copy = copyOf(ctx);
+          await reply(ctx, copy.flow.useButton, cancelFlowKeyboard(copy.buttons));
+        }
       }
       return true;
     },

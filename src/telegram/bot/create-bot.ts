@@ -9,7 +9,9 @@ import { Bot, GrammyError, HttpError, MemorySessionStorage, session } from 'gram
 import { sanitizeErrorForStorage } from '../../application/notifications/sanitize-error.js';
 import { parseCallbackData, type CallbackAction } from './callback-data.js';
 import type { BotContext, BotDependencies, SessionData } from './context.js';
+import { storedUiLocale } from '../../domain/users/ui-locale.js';
 import { describeFailure } from './error-text.js';
+import { botCopy } from '../../i18n/bot/index.js';
 import { createExchangeHandlers } from './handlers/exchanges.js';
 import { createMenuHandlers } from './handlers/menu.js';
 import { createNewExchangeHandlers } from './handlers/new-exchange.js';
@@ -26,9 +28,9 @@ export interface CreateBotOptions extends BotDependencies {
 }
 
 export const BOT_COMMANDS = [
-  { command: 'start', description: 'Главное меню' },
-  { command: 'exchanges', description: 'Мои обмены' },
-  { command: 'help', description: 'Как это работает' },
+  { command: 'start', description: 'Main menu' },
+  { command: 'exchanges', description: 'My exchanges' },
+  { command: 'help', description: 'How it works' },
 ] as const;
 
 /**
@@ -70,6 +72,10 @@ export function createBot(options: CreateBotOptions): Bot<BotContext> {
         return menu.agreements(ctx);
       case 'agreement':
         return menu.agreement(ctx, action.section);
+      case 'settings':
+        return menu.settings(ctx);
+      case 'locale':
+        return menu.chooseLocale(ctx, action.locale);
       case 'new':
         return newExchange.start(ctx, 'send');
       case 'receive':
@@ -125,7 +131,10 @@ export function createBot(options: CreateBotOptions): Bot<BotContext> {
     try {
       await next();
     } catch (error) {
-      const friendly = describeFailure(error);
+      const languageCode = (ctx as { appUser?: { languageCode: string | null } }).appUser
+        ?.languageCode;
+      const locale = storedUiLocale(languageCode);
+      const friendly = describeFailure(error, locale);
       if (friendly === undefined) {
         logger.error(
           { err: describeErrorForLog(error), updateId: ctx.update.update_id },
@@ -133,10 +142,11 @@ export function createBot(options: CreateBotOptions): Bot<BotContext> {
         );
       }
       try {
+        const copy = botCopy(locale);
         await show(
           ctx,
-          friendly ?? 'Что-то пошло не так. Попробуйте ещё раз чуть позже.',
-          mainMenuKeyboard(options.widgetButton),
+          friendly ?? copy.errors.generic,
+          mainMenuKeyboard(options.widgetButton, copy.buttons),
         );
       } catch (replyError) {
         logger.debug({ err: describeErrorForLog(replyError) }, 'Could not deliver error message');

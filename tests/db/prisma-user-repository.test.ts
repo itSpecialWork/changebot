@@ -105,6 +105,26 @@ describe.skipIf(!testDatabaseUrl)('PrismaUserRepository', () => {
     });
   });
 
+  it('не затирает выбранный язык интерфейса кодом Telegram', async () => {
+    const telegramId = newTelegramId();
+    const user = await users.upsertFromTelegram({
+      telegramId,
+      username: 'lang',
+      firstName: 'Lang',
+      languageCode: 'uk',
+    });
+    const chosen = await users.setUiLocale(user.id, 'ro');
+    expect(chosen.languageCode).toBe('ui:ro');
+
+    const again = await users.upsertFromTelegram({
+      telegramId,
+      username: 'lang',
+      firstName: 'Lang',
+      languageCode: 'en',
+    });
+    expect(again.languageCode).toBe('ui:ro');
+  });
+
   it('сбрасывает botBlockedAt при новом обращении пользователя', async () => {
     const profile = {
       telegramId: newTelegramId(),

@@ -2,6 +2,10 @@ import { InlineKeyboard } from 'grammy';
 import type { ExchangeRecord } from '../../domain/exchanges/exchange.js';
 import type { ProviderCurrency } from '../../domain/exchanges/exchange-provider.js';
 import { isTerminalStatus } from '../../domain/exchanges/status-transitions.js';
+import { LOCALES, type Locale } from '../../domain/users/ui-locale.js';
+import { englishButtons } from '../../i18n/bot/index.js';
+import { LOCALE_NATIVE_NAMES } from '../../i18n/bot/names.js';
+import type { ButtonCopy } from '../../i18n/bot/types.js';
 import { callbackData, isCallbackSafeCode } from './callback-data.js';
 import type { CurrencyStage, NetworkScope, WidgetButton } from './context.js';
 import { formatListButton, hasReceiptProof, networkLabel } from './format.js';
@@ -260,52 +264,77 @@ export function selectCurrencies(
   return { mode, stage, ...pageSlice(pool, state.page, size) };
 }
 
-export function mainMenuKeyboard(widgetButton?: WidgetButton): InlineKeyboard {
+export function mainMenuKeyboard(
+  widgetButton?: WidgetButton,
+  labels: ButtonCopy = englishButtons,
+): InlineKeyboard {
   const keyboard = new InlineKeyboard()
-    .text('📤 Отправить', callbackData.newExchange)
-    .text('📥 Получить', callbackData.receive)
+    .text(labels.send, callbackData.newExchange)
+    .text(labels.receive, callbackData.receive)
     .row();
   if (widgetButton?.webApp === true) {
-    keyboard.webApp('Открыть обмен', widgetButton.url).row();
+    keyboard.webApp(labels.openExchange, widgetButton.url).row();
   } else if (widgetButton !== undefined) {
-    keyboard.url('Открыть обмен', widgetButton.url).row();
+    keyboard.url(labels.openExchange, widgetButton.url).row();
   }
   return keyboard
-    .text('📋 Мои обмены', callbackData.list)
+    .text(labels.myExchanges, callbackData.list)
     .row()
-    .text('💬 Служба поддержки', callbackData.support)
+    .text(labels.support, callbackData.support)
     .row()
-    .text('📄 Соглашения', callbackData.agreements)
-    .text('ℹ️ Помощь', callbackData.help);
+    .text(labels.agreements, callbackData.agreements)
+    .text(labels.help, callbackData.help);
 }
 
-export function backToMenuKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('🏠 В меню', callbackData.menu);
+export function backToMenuKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
+  return new InlineKeyboard().text(labels.menu, callbackData.menu);
+}
+
+/** Справка. Язык спрятан здесь, не в главном меню. */
+export function helpKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
+  return new InlineKeyboard()
+    .text(labels.settings, callbackData.settings)
+    .row()
+    .text(labels.menu, callbackData.menu);
 }
 
 /** Оглавление соглашений: каждый пункт — отдельный короткий экран. */
-export function agreementsKeyboard(): InlineKeyboard {
+export function agreementsKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
   return new InlineKeyboard()
-    .text('Условия обмена', callbackData.agreementUse)
+    .text(labels.terms, callbackData.agreementUse)
     .row()
-    .text('Риски', callbackData.agreementRisk)
+    .text(labels.risks, callbackData.agreementRisk)
     .row()
-    .text('Какие данные храним', callbackData.agreementData)
+    .text(labels.data, callbackData.agreementData)
     .row()
-    .text('🏠 В меню', callbackData.menu);
+    .text(labels.menu, callbackData.menu);
 }
 
 /** Возврат из раздела соглашения к оглавлению. */
-export function agreementSectionKeyboard(): InlineKeyboard {
+export function agreementSectionKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
   return new InlineKeyboard()
-    .text('◀️ К соглашениям', callbackData.agreements)
-    .text('🏠 В меню', callbackData.menu);
+    .text(labels.backAgreements, callbackData.agreements)
+    .text(labels.menu, callbackData.menu);
+}
+
+/** Список языков. Имя каждого — на нём самом, текущий отмечен. */
+export function languageKeyboard(
+  current: Locale,
+  labels: ButtonCopy = englishButtons,
+): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  for (const locale of LOCALES) {
+    const name = LOCALE_NATIVE_NAMES[locale];
+    keyboard.text(locale === current ? `✓ ${name}` : name, callbackData.locale(locale)).row();
+  }
+  return keyboard.text(labels.help, callbackData.help).text(labels.menu, callbackData.menu);
 }
 
 /** Кнопки монеты или её сети. `kind` определяет, какое действие вызовет нажатие. */
 export function currencyKeyboard(
   kind: 'from' | 'to',
   selection: CurrencySelection,
+  labels: ButtonCopy = englishButtons,
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   selection.items.forEach((currency, index) => {
@@ -322,30 +351,35 @@ export function currencyKeyboard(
   if (selection.page > 0 || selection.page + 1 < selection.pageCount) {
     breakRow(keyboard);
     if (selection.page > 0) {
-      keyboard.text(selection.stage === 'network' ? '◀️' : '◀️ Назад', callbackData.currencyPrev);
+      keyboard.text(
+        selection.stage === 'network' ? labels.pageBackMark : labels.pageBack,
+        callbackData.currencyPrev,
+      );
     }
     if (selection.page + 1 < selection.pageCount)
-      keyboard.text('Дальше ▶️', callbackData.currencyNext);
+      keyboard.text(labels.next, callbackData.currencyNext);
   }
   breakRow(keyboard);
   if (selection.stage === 'network') {
-    return keyboard.text('Назад', callbackData.currencyBack).text('❌ Отмена', callbackData.menu);
+    return keyboard
+      .text(labels.backPlain, callbackData.currencyBack)
+      .text(labels.cancel, callbackData.menu);
   }
   if (selection.mode === 'base') {
-    keyboard.text('📋 Все валюты', callbackData.currencyPopular);
+    keyboard.text(labels.allCoins, callbackData.currencyPopular);
   } else if (selection.mode === 'popular') {
-    keyboard.text('Базовые', callbackData.currencyBase);
+    keyboard.text(labels.basic, callbackData.currencyBase);
   } else if (selection.mode === 'all') {
     keyboard
-      .text('Базовые', callbackData.currencyBase)
-      .text('⭐ Актуальные', callbackData.currencyPopular);
+      .text(labels.basic, callbackData.currencyBase)
+      .text(labels.popular, callbackData.currencyPopular);
   } else {
     keyboard
-      .text('Базовые', callbackData.currencyBase)
-      .text('📋 Все валюты', callbackData.currencyPopular);
+      .text(labels.basic, callbackData.currencyBase)
+      .text(labels.allCoins, callbackData.currencyPopular);
   }
   breakRow(keyboard);
-  return keyboard.text('❌ Отмена', callbackData.menu);
+  return keyboard.text(labels.cancel, callbackData.menu);
 }
 
 function baseButtonLabel(currency: ProviderCurrency): string {
@@ -375,14 +409,14 @@ function breakRow(keyboard: InlineKeyboard): void {
   if (last === undefined || last.length > 0) keyboard.row();
 }
 
-export function cancelFlowKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('❌ Отмена', callbackData.menu);
+export function cancelFlowKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
+  return new InlineKeyboard().text(labels.cancel, callbackData.menu);
 }
 
-export function skipExtraIdKeyboard(): InlineKeyboard {
+export function skipExtraIdKeyboard(labels: ButtonCopy = englishButtons): InlineKeyboard {
   return new InlineKeyboard()
-    .text('Пропустить', callbackData.skipExtraId)
-    .text('❌ Отмена', callbackData.menu);
+    .text(labels.skip, callbackData.skipExtraId)
+    .text(labels.cancel, callbackData.menu);
 }
 
 export function exchangeListKeyboard(
@@ -391,15 +425,17 @@ export function exchangeListKeyboard(
     readonly pendingAddress?: boolean;
     readonly page?: number;
     readonly pageCount?: number;
+    readonly labels?: ButtonCopy;
   },
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
+  const labels = options?.labels ?? englishButtons;
   const page = options?.page ?? 0;
   const pageCount = options?.pageCount ?? 1;
   if (options?.pendingAddress) {
     keyboard
-      .text('Продолжить', callbackData.resumeAddress)
-      .text('Отмена', callbackData.dropAddress);
+      .text(labels.continue, callbackData.resumeAddress)
+      .text(labels.cancelPlain, callbackData.dropAddress);
     if (exchanges.length > 0) keyboard.row();
   }
   for (const exchange of exchanges) {
@@ -407,14 +443,14 @@ export function exchangeListKeyboard(
   }
   if (exchanges.length === 0) return keyboard;
   if (page > 0 || page + 1 < pageCount) {
-    if (page > 0) keyboard.text('◀️ Назад', callbackData.listPage(page - 1));
-    if (page + 1 < pageCount) keyboard.text('Дальше ▶️', callbackData.listPage(page + 1));
+    if (page > 0) keyboard.text(labels.pageBack, callbackData.listPage(page - 1));
+    if (page + 1 < pageCount) keyboard.text(labels.next, callbackData.listPage(page + 1));
     keyboard.row();
   }
   return keyboard
-    .text('📤 Отправить', callbackData.newExchange)
+    .text(labels.send, callbackData.newExchange)
     .row()
-    .text('🏠 В меню', callbackData.menu);
+    .text(labels.menu, callbackData.menu);
 }
 
 export interface CardKeyboardOptions {
@@ -422,6 +458,7 @@ export interface CardKeyboardOptions {
   readonly demo: boolean;
   /** Карточка уже открыта полной квитанцией: кнопка сворачивает хеш. */
   readonly fullReceipt?: boolean;
+  readonly labels?: ButtonCopy;
 }
 
 export function exchangeCardKeyboard(
@@ -429,38 +466,39 @@ export function exchangeCardKeyboard(
   options: CardKeyboardOptions,
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
+  const labels = options.labels ?? englishButtons;
   const id = exchange.id;
 
   switch (exchange.status) {
     case 'DRAFT':
     case 'QUOTED':
       keyboard
-        .text('▶️ Продолжить', callbackData.prepare(id))
-        .text('❌ Отменить', callbackData.cancel(id));
+        .text(labels.continuePlay, callbackData.prepare(id))
+        .text(labels.cancel, callbackData.cancel(id));
       break;
     case 'AWAITING_CONFIRMATION':
       keyboard
-        .text('✅ Подтвердить', callbackData.confirm(id))
-        .text('❌ Отменить', callbackData.cancel(id));
+        .text(labels.confirm, callbackData.confirm(id))
+        .text(labels.cancel, callbackData.cancel(id));
       break;
     default:
       if (!isTerminalStatus(exchange.status)) {
-        keyboard.text('🔄 Обновить', callbackData.open(id));
+        keyboard.text(labels.refresh, callbackData.open(id));
         if (options.demo && exchange.providerExchangeId !== null) {
-          keyboard.row().text('⏩ Демо: следующий статус', callbackData.demo(id));
+          keyboard.row().text(labels.demoNext, callbackData.demo(id));
         }
       }
       if (hasReceiptProof(exchange)) {
         keyboard
           .row()
           .text(
-            options.fullReceipt ? 'Свернуть квитанцию' : 'Полная квитанция оплаты',
+            options.fullReceipt ? labels.hideReceipt : labels.fullReceipt,
             options.fullReceipt ? callbackData.receiptBrief(id) : callbackData.receipt(id),
           );
       }
   }
   return keyboard
     .row()
-    .text('📋 Мои обмены', callbackData.list)
-    .text('🏠 В меню', callbackData.menu);
+    .text(labels.myExchanges, callbackData.list)
+    .text(labels.menu, callbackData.menu);
 }

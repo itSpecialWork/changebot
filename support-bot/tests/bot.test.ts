@@ -201,7 +201,7 @@ describe('диалог бота поддержки', () => {
   it('неверный пароль не ищет заявку', async () => {
     await sendText(ID);
 
-    expect(lastText()).toBe('Неверный пароль.');
+    expect(lastText()).toBe('Wrong password.');
     expect(findById).not.toHaveBeenCalled();
     expect(findByProviderExchangeId).not.toHaveBeenCalled();
     expect(findByIdSuffix).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe('диалог бота поддержки', () => {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await sendText('wrong');
     }
-    expect(lastText()).toBe('Неверный пароль.');
+    expect(lastText()).toBe('Wrong password.');
 
     const replies = texts().length;
     await sendText('wrong');
@@ -223,7 +223,7 @@ describe('диалог бота поддержки', () => {
 
     now += 1;
     await sendText(PASSWORD);
-    expect(lastText()).toBe('Пришлите ID из квитанции, @username или Telegram ID.');
+    expect(lastText()).toBe('Send the ID from the receipt, an @username, or a Telegram ID.');
     expect(findById).not.toHaveBeenCalled();
   });
 
@@ -233,14 +233,14 @@ describe('диалог бота поддержки', () => {
     await sendText(ID);
 
     const text = lastText();
-    expect(text).toContain('Заявка поддержки');
+    expect(text).toContain('Support order');
     expect(text).toContain('100.5');
     expect(text).toContain('pay&lt;out&gt;');
     expect(text).toContain('tag&amp;1');
     expect(text).toContain(ID);
     expect(text).toContain('1001');
-    expect(text).not.toContain('Подтвердить');
-    expect(text).not.toContain('Отменить');
+    expect(text).not.toContain('Confirm');
+    expect(text).not.toContain('Cancel');
     const last = calls.filter((call) => call.method === 'sendMessage').at(-1);
     expect(last?.payload.reply_markup).toBeUndefined();
     expect(findById).toHaveBeenCalledExactlyOnceWith(ID);
@@ -251,7 +251,7 @@ describe('диалог бота поддержки', () => {
     await sendText(PASSWORD);
     await sendText('abcd1234');
 
-    expect(lastText()).toBe('Уточните полный ID из квитанции.');
+    expect(lastText()).toBe('Send the full ID from the receipt.');
     expect(lastText()).not.toContain(HIDDEN);
   });
 
@@ -260,7 +260,7 @@ describe('диалог бота поддержки', () => {
     await sendText('/logout');
     await sendText(ID);
 
-    expect(lastText()).toBe('Неверный пароль.');
+    expect(lastText()).toBe('Wrong password.');
     expect(findById).not.toHaveBeenCalled();
   });
 
@@ -296,16 +296,16 @@ describe('диалог бота поддержки', () => {
     await sendText('@alice');
 
     const text = lastText();
-    expect(text).toContain('Заявки @alice');
+    expect(text).toContain('Orders @alice');
     expect(text).toContain(ID);
     expect(text).toContain(second.id);
     expect(text).toContain('100.5');
     expect(text).toContain('50');
-    expect(text).toContain('Завершён');
-    expect(text).toContain('Ожидаем платёж');
+    expect(text).toContain('Completed');
+    expect(text).toContain('Waiting for payment');
     expect(text).not.toContain(hidden);
-    expect(text).not.toContain('Депозит');
-    expect(text).not.toContain('Страница');
+    expect(text).not.toContain('Deposit');
+    expect(text).not.toContain('Page ');
     expect(lastMarkup()).toBeUndefined();
     expect(findById).not.toHaveBeenCalled();
   });
@@ -334,17 +334,17 @@ describe('диалог бота поддержки', () => {
     await sendText('8368526613');
 
     const text = lastText();
-    expect(text).toContain('Заявки @oralCumshoting');
-    expect(text).toContain('Страница 1 из 2.');
+    expect(text).toContain('Orders @oralCumshoting');
+    expect(text).toContain('Page 1 of 2.');
     expect(buttonData(lastMarkup())).toContain('pt:8368526613:1');
-    expect(text).not.toBe('Заявка не найдена.');
+    expect(text).not.toBe('Order not found.');
     expect(findById).not.toHaveBeenCalled();
   });
 
   it('кнопка страницы открывает более старые заявки и не ищет до пароля', async () => {
     const olderId = '01932f8a-7b3c-7000-8000-00000000abce';
     await sendCallback('pt:8368526613:1');
-    expect(lastText()).toBe('Введите пароль.');
+    expect(lastText()).toBe('Enter the password.');
     expect(findByTelegramId).not.toHaveBeenCalled();
 
     await sendText(PASSWORD);
@@ -394,8 +394,8 @@ describe('диалог бота поддержки', () => {
     expect(findByTelegramId).toHaveBeenLastCalledWith('8368526613', 1);
     expect(findById).not.toHaveBeenCalled();
     expect(lastText()).toContain(olderId);
-    expect(lastText()).toContain('Страница 2 из 2.');
-    expect(lastText()).not.toContain('Депозит');
+    expect(lastText()).toContain('Page 2 of 2.');
+    expect(lastText()).not.toContain('Deposit');
     expect(buttonData(lastMarkup())).toEqual(['pt:8368526613:0']);
     expect(calls.some((call) => call.method === 'editMessageText')).toBe(true);
   });
@@ -405,7 +405,7 @@ describe('диалог бота поддержки', () => {
     now += 30 * 60_000;
     await sendCallback('pt:8368526613:1');
 
-    expect(lastText()).toBe('Сессия истекла. Введите пароль.');
+    expect(lastText()).toBe('The session has expired. Enter the password.');
     expect(findByTelegramId).not.toHaveBeenCalled();
   });
 
@@ -413,7 +413,7 @@ describe('диалог бота поддержки', () => {
     await sendText(PASSWORD);
     await sendCallback('pu:ab:1');
 
-    expect(lastText()).toBe('Пришлите ID из квитанции, @username или Telegram ID.');
+    expect(lastText()).toBe('Send the ID from the receipt, an @username, or a Telegram ID.');
     expect(findByUsername).not.toHaveBeenCalled();
     expect(findByTelegramId).not.toHaveBeenCalled();
   });
@@ -423,7 +423,7 @@ describe('диалог бота поддержки', () => {
     findById.mockResolvedValueOnce(exchange());
     await sendText(PASSWORD);
     await sendText('@alice');
-    expect(lastText()).toBe('Заявок у этого пользователя нет.');
+    expect(lastText()).toBe('This user has no orders.');
 
     await sendText(ID);
     expect(lastText()).toContain('pay&lt;out&gt;');
@@ -435,7 +435,7 @@ describe('диалог бота поддержки', () => {
     now += 30 * 60_000;
     await sendText(ID);
 
-    expect(lastText()).toBe('Сессия истекла. Введите пароль.');
+    expect(lastText()).toBe('The session has expired. Enter the password.');
     expect(findById).not.toHaveBeenCalled();
   });
 });
@@ -450,7 +450,7 @@ describe('опрос поддержки', () => {
 describe('карточка не живёт в обменном боте', () => {
   it('текст карточки собирается в папке поддержки', () => {
     const source = readFileSync('support-bot/src/format.ts', 'utf8');
-    expect(source).toContain('Заявка поддержки');
-    expect(readFileSync('src/telegram/bot/format.ts', 'utf8')).not.toContain('Заявка поддержки');
+    expect(source).toContain('Support order');
+    expect(readFileSync('src/telegram/bot/format.ts', 'utf8')).not.toContain('Support order');
   });
 });

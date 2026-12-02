@@ -23,6 +23,7 @@ function claimed(toStatus: string): ClaimedNotification {
     attempts: 1,
     telegramId: 1n,
     botBlockedAt: null,
+    languageCode: null,
   };
 }
 
@@ -54,8 +55,8 @@ describe('finishedReceiptText', () => {
       () => Promise.resolve(exchange),
       false,
     );
-    expect(text).toContain('Квитанция');
-    expect(text).toContain('Успешно');
+    expect(text).toContain('Receipt');
+    expect(text).toContain('Successful');
     expect(text).toContain('r-address');
 
     const earlier = await finishedReceiptText(

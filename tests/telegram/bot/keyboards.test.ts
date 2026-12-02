@@ -69,8 +69,8 @@ describe('клавиатура валют', () => {
       'BTC',
       'TRX',
       'SOL',
-      '📋 Все валюты',
-      '❌ Отмена',
+      '📋 All coins',
+      '❌ Cancel',
     ]);
     expect(selection.mode).toBe('base');
   });
@@ -123,7 +123,7 @@ describe('клавиатура валют', () => {
       'usdt:eth',
       'usdt:bsc',
     ]);
-    expect(labels).toEqual(expect.arrayContaining(['TRC20', 'ERC20', 'BEP20', 'Назад']));
+    expect(labels).toEqual(expect.arrayContaining(['TRC20', 'ERC20', 'BEP20', 'Back']));
     expect(labels).not.toContain('SOL');
     expect(labels).not.toContain('USDT · bsc');
   });
@@ -230,8 +230,8 @@ describe('главное меню', () => {
   it('без кнопки виджета оставляет прежний порядок', () => {
     const rows = mainMenuKeyboard().inline_keyboard;
     expect(rows[0]).toEqual([
-      { text: '📤 Отправить', callback_data: 'm:new' },
-      { text: '📥 Получить', callback_data: 'm:rcv' },
+      { text: '📤 Send', callback_data: 'm:new' },
+      { text: '📥 Receive', callback_data: 'm:rcv' },
     ]);
     expect(rows.some((row) => row.some((button) => 'web_app' in button || 'url' in button))).toBe(
       false,
@@ -242,12 +242,12 @@ describe('главное меню', () => {
     const url =
       'https://changenow.io/embeds/exchange-widget/v2/widget.html?from=usdttrc20&to=usdttrc20';
     const rows = mainMenuKeyboard({ url, webApp: false }).inline_keyboard;
-    expect(rows[1]).toEqual([{ text: 'Открыть обмен', url }]);
+    expect(rows[1]).toEqual([{ text: 'Open exchange', url }]);
   });
 
   it('публичный https открывает окном Telegram', () => {
     const url = 'https://exchange.example.com/widget';
     const rows = mainMenuKeyboard({ url, webApp: true }).inline_keyboard;
-    expect(rows[1]).toEqual([{ text: 'Открыть обмен', web_app: { url } }]);
+    expect(rows[1]).toEqual([{ text: 'Open exchange', web_app: { url } }]);
   });
 });

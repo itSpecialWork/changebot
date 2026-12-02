@@ -33,6 +33,8 @@ export interface ClaimedNotification {
   readonly attempts: number;
   readonly telegramId: bigint;
   readonly botBlockedAt: Date | null;
+  /** `ui:<locale>`, код Telegram или null. Рендер сам решает, английский это или выбранный язык. */
+  readonly languageCode: string | null;
 }
 
 export interface ClaimDueNotificationsParams {

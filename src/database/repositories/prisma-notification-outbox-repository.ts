@@ -51,7 +51,7 @@ export class PrismaNotificationOutboxRepository implements NotificationOutboxRep
 
     const users = await this.prisma.user.findMany({
       where: { id: { in: [...new Set(rows.map((row) => row.user_id))] } },
-      select: { id: true, telegramId: true, botBlockedAt: true },
+      select: { id: true, telegramId: true, botBlockedAt: true, languageCode: true },
     });
     const byId = new Map(users.map((user) => [user.id, user]));
 
@@ -69,6 +69,7 @@ export class PrismaNotificationOutboxRepository implements NotificationOutboxRep
           attempts: row.attempts,
           telegramId: user.telegramId,
           botBlockedAt: user.botBlockedAt,
+          languageCode: user.languageCode,
         },
       ];
     });

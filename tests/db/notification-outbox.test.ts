@@ -426,12 +426,12 @@ describe.skipIf(!testDatabaseUrl)('NotificationOutbox', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0]?.[0].text).toBe(
         [
-          '💳 Обмен USDT → BTC',
+          '💳 Exchange USDT → BTC',
           '',
-          `Заявка: ${exchange.id.slice(-8)}`,
+          `Order: ${exchange.id.slice(-8)}`,
           '',
-          'Видим ваш платёж.',
-          'Средства будут зачислены в течение короткого времени.',
+          'We see your payment.',
+          'The funds will be credited shortly.',
         ].join('\n'),
       );
       const [row] = await outboxOf(exchange.id);

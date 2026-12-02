@@ -30,17 +30,17 @@ const SESSION_TTL_MS = 30 * 60_000;
 const LOCK_MS = 15 * 60_000;
 const MAX_FAILURES = 5;
 
-const ASK_PASSWORD = 'Введите пароль.';
-const WRONG_PASSWORD = 'Неверный пароль.';
-const ASK_ID = 'Пришлите ID из квитанции, @username или Telegram ID.';
-const SESSION_EXPIRED = 'Сессия истекла. Введите пароль.';
-const SESSION_CLOSED = 'Сессия закрыта. Введите пароль.';
-const NOT_FOUND = 'Заявка не найдена.';
-const USER_NOT_FOUND = 'Пользователь не найден.';
-const INVALID_USERNAME = 'Имя Telegram пишется как @username, от 5 символов.';
-const NO_EXCHANGES = 'Заявок у этого пользователя нет.';
-const AMBIGUOUS = 'Уточните полный ID из квитанции.';
-const LOOKUP_FAILED = 'Не удалось открыть заявку. Попробуйте ещё раз.';
+const ASK_PASSWORD = 'Enter the password.';
+const WRONG_PASSWORD = 'Wrong password.';
+const ASK_ID = 'Send the ID from the receipt, an @username, or a Telegram ID.';
+const SESSION_EXPIRED = 'The session has expired. Enter the password.';
+const SESSION_CLOSED = 'The session is closed. Enter the password.';
+const NOT_FOUND = 'Order not found.';
+const USER_NOT_FOUND = 'User not found.';
+const INVALID_USERNAME = 'A Telegram name is written as @username, at least 5 characters.';
+const NO_EXCHANGES = 'This user has no orders.';
+const AMBIGUOUS = 'Send the full ID from the receipt.';
+const LOOKUP_FAILED = 'Could not open the order. Try again.';
 
 interface AdminSession {
   failures: number;

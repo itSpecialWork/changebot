@@ -1,4 +1,5 @@
 import type { UserRepository } from '../../application/users/user-repository.js';
+import { languageCodeOnUpsert, uiLanguageCode, type Locale } from '../../domain/users/ui-locale.js';
 import type { TelegramProfile, UserRecord } from '../../domain/users/user.js';
 import { Prisma, type User } from '../generated/client.js';
 import type { PrismaClient } from '../prisma.js';
@@ -18,12 +19,12 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
-function isUnchanged(row: User, profile: TelegramProfile): boolean {
+function isUnchanged(row: User, profile: TelegramProfile, languageCode: string | null): boolean {
   return (
     row.botBlockedAt === null &&
     row.username === profile.username &&
     row.firstName === profile.firstName &&
-    row.languageCode === profile.languageCode
+    row.languageCode === languageCode
   );
 }
 
@@ -34,14 +35,15 @@ export class PrismaUserRepository implements UserRepository {
     const existing = await this.prisma.user.findUnique({
       where: { telegramId: profile.telegramId },
     });
-    if (existing && isUnchanged(existing, profile)) {
+    const languageCode = languageCodeOnUpsert(existing?.languageCode ?? null, profile.languageCode);
+    if (existing && isUnchanged(existing, profile, languageCode)) {
       return toRecord(existing);
     }
 
     const fields = {
       username: profile.username,
       firstName: profile.firstName,
-      languageCode: profile.languageCode,
+      languageCode,
     };
     try {
       const row = await this.prisma.user.upsert({
@@ -59,5 +61,13 @@ export class PrismaUserRepository implements UserRepository {
       });
       return toRecord(row);
     }
+  }
+
+  async setUiLocale(userId: string, locale: Locale): Promise<UserRecord> {
+    const row = await this.prisma.user.update({
+      where: { id: userId },
+      data: { languageCode: uiLanguageCode(locale) },
+    });
+    return toRecord(row);
   }
 }

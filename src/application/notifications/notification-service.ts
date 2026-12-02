@@ -11,6 +11,7 @@
  */
 import type { Logger } from '../../observability/logger.js';
 import { computeBackoffDelayMs } from '../exchanges/backoff.js';
+import { storedUiLocale } from '../../domain/users/ui-locale.js';
 import { InvalidNotificationError, renderNotification } from './exchange-status-notification.js';
 import type {
   ClaimedNotification,
@@ -161,7 +162,11 @@ export class NotificationService {
 
     let text: string;
     try {
-      text = renderNotification(notification.type, notification.payload);
+      text = renderNotification(
+        notification.type,
+        notification.payload,
+        storedUiLocale(notification.languageCode),
+      );
     } catch (error) {
       if (error instanceof InvalidNotificationError) {
         this.logger.error(

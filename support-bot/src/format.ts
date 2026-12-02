@@ -7,22 +7,22 @@ import {
 } from './lookup.js';
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {
-  DRAFT: 'Черновик',
-  QUOTED: 'Котировка получена',
-  AWAITING_CONFIRMATION: 'Ждёт подтверждения',
-  CREATING: 'Создаётся',
-  WAITING_DEPOSIT: 'Ожидаем платёж',
-  CONFIRMING: 'Ждём подтверждения сети',
-  EXCHANGING: 'Выполняется обмен',
-  SENDING: 'Отправляем средства',
-  FINISHED: 'Завершён',
-  FAILED: 'Не удался',
-  REFUNDED: 'Средства возвращены',
-  VERIFYING: 'Проверяется провайдером',
-  EXPIRED: 'Истёк или отменён',
+  DRAFT: 'Draft',
+  QUOTED: 'Quote ready',
+  AWAITING_CONFIRMATION: 'Waiting for confirmation',
+  CREATING: 'Creating',
+  WAITING_DEPOSIT: 'Waiting for payment',
+  CONFIRMING: 'Waiting for network confirmation',
+  EXCHANGING: 'Exchange in progress',
+  SENDING: 'Sending funds',
+  FINISHED: 'Completed',
+  FAILED: 'Failed',
+  REFUNDED: 'Funds returned',
+  VERIFYING: 'Under provider review',
+  EXPIRED: 'Expired or cancelled',
 };
 
-const timeFormat = new Intl.DateTimeFormat('ru-RU', {
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
   day: '2-digit',
   month: '2-digit',
@@ -38,57 +38,57 @@ export function escapeHtml(text: string): string {
 /** Карточка заявки для админа. Кнопок и смены статуса здесь нет. */
 export function renderSupportCard(exchange: SupportExchange): string {
   const lines = [
-    '<b>Заявка поддержки</b>',
+    '<b>Support order</b>',
     escapeHtml(pairLine(exchange)),
-    `Статус: ${escapeHtml(STATUS_LABELS[exchange.status] ?? exchange.status)}`,
+    `Status: ${escapeHtml(STATUS_LABELS[exchange.status] ?? exchange.status)}`,
     `<code>${escapeHtml(exchange.status)}</code>`,
-    `Провайдер: ${escapeHtml(exchange.provider)} · ${code(exchange.providerStatus)}`,
-    `Курс: ${exchange.rateType === 'FIXED' ? 'фиксированный' : 'плавающий'}`,
+    `Provider: ${escapeHtml(exchange.provider)} · ${code(exchange.providerStatus)}`,
+    `Rate: ${exchange.rateType === 'FIXED' ? 'fixed' : 'floating'}`,
     '',
   ];
   pushAmount(
     lines,
-    'Отправка',
+    'Send amount',
     exchange.expectedFromAmount,
     exchange.fromCurrency,
     exchange.fromNetwork,
   );
   pushAmount(
     lines,
-    'Факт отправки',
+    'Actual send',
     exchange.actualFromAmount,
     exchange.fromCurrency,
     exchange.fromNetwork,
   );
   pushAmount(
     lines,
-    'Получение',
+    'Receive amount',
     exchange.expectedToAmount,
     exchange.toCurrency,
     exchange.toNetwork,
   );
   pushAmount(
     lines,
-    'Факт получения',
+    'Actual receive',
     exchange.actualToAmount,
     exchange.toCurrency,
     exchange.toNetwork,
   );
   lines.push(
     '',
-    ...addressBlock('Депозит', exchange.payinAddress, exchange.payinExtraId),
-    ...addressBlock('Выплата', exchange.payoutAddress, exchange.payoutExtraId),
-    ...addressBlock('Возврат', exchange.refundAddress, exchange.refundExtraId),
-    ...hashLine('Хеш депозита', exchange.payinHash),
-    ...hashLine('Хеш выплаты', exchange.payoutHash),
-    ...hashLine('Хеш возврата', exchange.refundHash),
+    ...addressBlock('Deposit', exchange.payinAddress, exchange.payinExtraId),
+    ...addressBlock('Payout', exchange.payoutAddress, exchange.payoutExtraId),
+    ...addressBlock('Refund', exchange.refundAddress, exchange.refundExtraId),
+    ...hashLine('Deposit hash', exchange.payinHash),
+    ...hashLine('Payout hash', exchange.payoutHash),
+    ...hashLine('Refund hash', exchange.refundHash),
     '',
     `ID: <code>${escapeHtml(exchange.id)}</code>`,
-    `ID провайдера: ${code(exchange.providerExchangeId)}`,
+    `Provider ID: ${code(exchange.providerExchangeId)}`,
     `Telegram ID: <code>${escapeHtml(exchange.telegramId)}</code>`,
     `Username: ${code(exchange.username === null ? null : `@${exchange.username}`)}`,
-    `Создана: ${escapeHtml(formatTime(exchange.createdAt))}`,
-    `Статус изменён: ${escapeHtml(formatTime(exchange.statusChangedAt))}`,
+    `Created: ${escapeHtml(formatTime(exchange.createdAt))}`,
+    `Status changed: ${escapeHtml(formatTime(exchange.statusChangedAt))}`,
   );
   return lines
     .join('\n')
@@ -103,14 +103,14 @@ export function renderSupportList(
   page: { readonly page: number; readonly pageCount: number },
 ): string {
   const title = /^\d+$/.test(username) ? username : `@${username}`;
-  const lines = [`<b>Заявки ${escapeHtml(title)}</b>`];
+  const lines = [`<b>Orders ${escapeHtml(title)}</b>`];
   const telegramIds = new Set(exchanges.map((exchange) => exchange.telegramId));
   if (telegramIds.size === 1) {
     const telegramId = exchanges[0]?.telegramId;
     if (telegramId !== undefined) lines.push(`Telegram ID: <code>${escapeHtml(telegramId)}</code>`);
   }
   if (page.pageCount > 1) {
-    lines.push(`Страница ${String(page.page + 1)} из ${String(page.pageCount)}.`);
+    lines.push(`Page ${String(page.page + 1)} of ${String(page.pageCount)}.`);
   }
   lines.push('');
   for (const exchange of exchanges) {
@@ -124,7 +124,7 @@ export function renderSupportList(
     }
     lines.push(`ID: <code>${escapeHtml(exchange.id)}</code>`, '');
   }
-  lines.push('Пришлите ID, чтобы открыть карточку.');
+  lines.push('Send the ID to open the card.');
   return lines.join('\n').trim();
 }
 
@@ -136,8 +136,8 @@ export function supportListKeyboard(
 ): InlineKeyboard | undefined {
   if (pageCount <= 1) return undefined;
   const keyboard = new InlineKeyboard();
-  if (page > 0) keyboard.text('◀️ Назад', supportPageCallback(query, page - 1));
-  if (page + 1 < pageCount) keyboard.text('Дальше ▶️', supportPageCallback(query, page + 1));
+  if (page > 0) keyboard.text('◀️ Back', supportPageCallback(query, page - 1));
+  if (page + 1 < pageCount) keyboard.text('Next ▶️', supportPageCallback(query, page + 1));
   const row = keyboard.inline_keyboard[0];
   if (row === undefined || row.length === 0) return undefined;
   return keyboard;

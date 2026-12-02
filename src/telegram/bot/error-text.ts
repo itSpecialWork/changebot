@@ -14,26 +14,26 @@ import {
   ExchangeProviderError,
   type ExchangeProviderErrorCode,
 } from '../../domain/exchanges/exchange-provider.js';
-
-const PROVIDER_MESSAGES: Readonly<Record<ExchangeProviderErrorCode, string>> = {
-  UNAVAILABLE: 'Сервис обмена временно недоступен. Попробуйте ещё раз через минуту.',
-  INVALID_REQUEST: 'Провайдер отклонил параметры обмена. Проверьте данные и попробуйте снова.',
-  PAIR_NOT_SUPPORTED: 'Эта пара валют сейчас недоступна. Выберите другую.',
-  AMOUNT_OUT_OF_RANGE: 'Сумма вне допустимого диапазона для этой пары.',
-  QUOTE_EXPIRED: 'Котировка устарела. Начните обмен заново.',
-  NOT_FOUND: 'Обмен не найден у провайдера.',
-};
+import type { Locale } from '../../domain/users/ui-locale.js';
+import { botCopy } from '../../i18n/bot/index.js';
 
 /** Текст для пользователя или undefined, если ошибка непредвиденная (её нужно залогировать). */
-export function describeFailure(error: unknown): string | undefined {
-  if (error instanceof ExchangeProviderError) return PROVIDER_MESSAGES[error.code];
-  if (error instanceof InvalidExchangeInputError) return 'Некорректные данные обмена.';
-  if (error instanceof ExchangeNotFoundError) return 'Обмен не найден.';
-  if (error instanceof ExchangeStatusConflictError) {
-    return 'Состояние обмена уже изменилось. Откройте его заново.';
-  }
-  if (error instanceof ExchangeNotCancellableError) return 'Этот обмен уже нельзя отменить.';
-  if (error instanceof QuoteExpiredError) return 'Котировка истекла. Начните новый обмен.';
-  if (error instanceof IdempotencyKeyReuseError) return 'Начните новый обмен.';
+export function describeFailure(error: unknown, locale: Locale = 'en'): string | undefined {
+  const errors = botCopy(locale).errors;
+  const provider: Readonly<Record<ExchangeProviderErrorCode, string>> = {
+    UNAVAILABLE: errors.unavailable,
+    INVALID_REQUEST: errors.invalidRequest,
+    PAIR_NOT_SUPPORTED: errors.pair,
+    AMOUNT_OUT_OF_RANGE: errors.amountRange,
+    QUOTE_EXPIRED: errors.quoteOutOfDate,
+    NOT_FOUND: errors.providerMissing,
+  };
+  if (error instanceof ExchangeProviderError) return provider[error.code];
+  if (error instanceof InvalidExchangeInputError) return errors.invalidDetails;
+  if (error instanceof ExchangeNotFoundError) return errors.notFound;
+  if (error instanceof ExchangeStatusConflictError) return errors.stateChanged;
+  if (error instanceof ExchangeNotCancellableError) return errors.notCancellable;
+  if (error instanceof QuoteExpiredError) return errors.quoteExpired;
+  if (error instanceof IdempotencyKeyReuseError) return errors.startAgain;
   return undefined;
 }

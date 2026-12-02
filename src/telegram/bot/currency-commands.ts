@@ -21,10 +21,10 @@ interface TelegramCommand {
 
 /** Эти команды не отдаём монетам: ими пользуются вне выбора валюты. */
 const KEPT_COMMANDS: readonly TelegramCommand[] = [
-  { command: 'start', description: 'Главное меню' },
-  { command: 'exchanges', description: 'Мои обмены' },
-  { command: 'help', description: 'Как это работает' },
-  { command: 'cancel', description: 'Отменить шаг' },
+  { command: 'start', description: 'Main menu' },
+  { command: 'exchanges', description: 'My exchanges' },
+  { command: 'help', description: 'How it works' },
+  { command: 'cancel', description: 'Cancel this step' },
 ];
 
 /**

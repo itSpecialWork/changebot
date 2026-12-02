@@ -196,20 +196,20 @@ describe('format', () => {
 
     expect(card).toContain('&lt;img src=x&gt;');
     expect(card).not.toContain('<img');
-    expect(card).toContain('<blockquote><b>Квитанция</b>');
-    expect(card).toContain('Адрес получателя');
+    expect(card).toContain('<blockquote><b>Receipt</b>');
+    expect(card).toContain('Recipient address');
     expect(card).toContain('<code>addr</code>');
-    expect(card).toContain('Сумма: <b>100 USDT (trx)</b>');
-    expect(card).toContain('Статус: <i>В ожидании</i>');
+    expect(card).toContain('Amount: <b>100 USDT (trx)</b>');
+    expect(card).toContain('Status: <i>Pending</i>');
     expect(card).toContain(`ID: <code>${UUID}</code>`);
-    expect(card).toContain('Обмен USDT → BTC');
-    expect(card).toContain('Курс: плавающий');
-    expect(card).toContain('<b>💸 Куда отправить</b>');
-    expect(card).toContain('Адрес из квитанции — это получатель, туда слать нельзя.');
-    expect(card).toContain('Отправьте ровно <b>100 USDT (trx)</b>');
-    expect(card).not.toContain('Тестовый режим');
-    expect(card).not.toContain('<b>Успешно</b>');
-    expect(card).not.toContain('Хэш');
+    expect(card).toContain('Exchange USDT → BTC');
+    expect(card).toContain('Rate: floating');
+    expect(card).toContain('<b>💸 Where to send</b>');
+    expect(card).toContain('The address in the receipt is the recipient. Do not send funds there.');
+    expect(card).toContain('Send exactly <b>100 USDT (trx)</b>');
+    expect(card).not.toContain('Test mode');
+    expect(card).not.toContain('<b>Successful</b>');
+    expect(card).not.toContain('hash');
   });
 
   it('карточка создания не обещает адрес через минуту', () => {
@@ -236,8 +236,8 @@ describe('format', () => {
 
     const card = renderExchangeCard(exchange, { demo: false });
 
-    expect(card).toContain('Если адрес для оплаты не появится, заявка закроется.');
-    expect(card).not.toContain('через минуту');
+    expect(card).toContain('If the payment address does not appear, the order will close.');
+    expect(card).not.toContain('in a minute');
   });
 
   it('после зачисления та же квитанция меняет статус на успешный', () => {
@@ -266,44 +266,44 @@ describe('format', () => {
 
     const card = renderExchangeCard(exchange, { demo: false });
 
-    expect(card).toContain('<blockquote><b>Квитанция</b>');
-    expect(card).toContain('Статус: <b>Успешно</b>');
-    expect(card).not.toContain('В ожидании');
-    expect(card).toContain('Сумма: <b>100 USDT (trx)</b>');
-    expect(card).toContain('Получено: <b>0.00155 BTC</b>');
+    expect(card).toContain('<blockquote><b>Receipt</b>');
+    expect(card).toContain('Status: <b>Successful</b>');
+    expect(card).not.toContain('Pending');
+    expect(card).toContain('Amount: <b>100 USDT (trx)</b>');
+    expect(card).toContain('Received: <b>0.00155 BTC</b>');
     expect(card).toContain('<code>bc1q-payout</code>');
     expect(card).toContain('Memo/Tag: <code>tag&amp;1</code>');
     expect(card).toContain(`ID: <code>${UUID}</code>`);
-    expect(card).toContain('Время отправки: 12.10, 14:19 UTC');
-    expect(card).not.toContain('Курс:');
-    expect(card).not.toContain('Хэш');
+    expect(card).toContain('Sent at: 12/10, 14:19 UTC');
+    expect(card).not.toContain('Rate:');
+    expect(card).not.toContain('hash');
     expect(card).not.toContain('00deposit');
     expect(card).not.toContain('payout&lt;');
     expect(card).not.toContain('payin');
-    expect(card).not.toContain('Отправьте ровно');
+    expect(card).not.toContain('Send exactly');
 
     const full = renderExchangeCard(exchange, { demo: false, fullReceipt: true });
-    expect(full).toContain('<blockquote expandable>Хэш выплаты');
+    expect(full).toContain('<blockquote expandable>Payout hash');
     expect(full).toContain('<code>payout&lt;hash&gt;&amp;1</code>');
     expect(full).not.toContain('payout<hash>');
-    expect(full).not.toContain('Хэш депозита');
+    expect(full).not.toContain('Deposit hash');
     expect(full).not.toContain('00deposit');
-    expect(full).not.toContain('Хэш возврата');
+    expect(full).not.toContain('Refund hash');
 
     const buttonText = (fullReceipt: boolean): string[] =>
       exchangeCardKeyboard(exchange, { demo: false, fullReceipt })
         .inline_keyboard.flat()
         .flatMap((button) => ('text' in button ? [button.text] : []));
-    expect(buttonText(false)).toContain('Полная квитанция оплаты');
-    expect(buttonText(true)).toContain('Свернуть квитанцию');
+    expect(buttonText(false)).toContain('Full payment receipt');
+    expect(buttonText(true)).toContain('Hide receipt');
 
     const refunded = renderExchangeCard(
       { ...exchange, refundHash: 'refund&hash' },
       { demo: false, fullReceipt: true },
     );
-    expect(refunded).toContain('<blockquote expandable>Хэш возврата');
+    expect(refunded).toContain('<blockquote expandable>Refund hash');
     expect(refunded).toContain('<code>refund&amp;hash</code>');
-    expect(refunded).not.toContain('Хэш депозита');
+    expect(refunded).not.toContain('Deposit hash');
   });
 
   it('ту же монету и сеть называет обычным обменом', () => {
@@ -327,10 +327,10 @@ describe('format', () => {
 
     const card = renderExchangeCard(exchange, { demo: false });
 
-    expect(card).toContain('<b>Обмен USDT → USDT</b>');
-    expect(card).toContain('Отдаёте: <b>1000 USDT (trx)</b>');
-    expect(card).toContain('Получите: <b>979 USDT (trx)</b>');
-    expect(card).toContain('Курс: фиксированный, действует до 12.10, 12:00 UTC');
+    expect(card).toContain('<b>Exchange USDT → USDT</b>');
+    expect(card).toContain('You send: <b>1000 USDT (trx)</b>');
+    expect(card).toContain('You receive: <b>979 USDT (trx)</b>');
+    expect(card).toContain('Rate: fixed, valid until 12/10, 12:00 UTC');
     expect(card).not.toContain('Перевод');
     expect(card).not.toContain('Без конвертации');
   });
@@ -356,8 +356,8 @@ describe('format', () => {
 
     const card = renderExchangeCard(exchange, { demo: false });
 
-    expect(card).toContain('<b>Обмен USDT → USDT</b>');
-    expect(card).toContain('Курс: фиксированный');
+    expect(card).toContain('<b>Exchange USDT → USDT</b>');
+    expect(card).toContain('Rate: fixed');
     expect(card).not.toContain('Перевод');
     expect(card).not.toContain('Без конвертации');
   });

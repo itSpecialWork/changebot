@@ -9,6 +9,7 @@ import {
 } from '../../application/notifications/exchange-status-notification.js';
 import type { ClaimedNotification } from '../../application/notifications/notification-repository.js';
 import type { ExchangeRecord } from '../../domain/exchanges/exchange.js';
+import { storedUiLocale } from '../../domain/users/ui-locale.js';
 import { renderExchangeCard } from '../bot/format.js';
 
 export async function finishedReceiptText(
@@ -22,7 +23,10 @@ export async function finishedReceiptText(
   try {
     const exchange = await load(notification.userId, parsed.data.exchangeId);
     if (exchange.status !== 'FINISHED') return undefined;
-    return renderExchangeCard(exchange, { demo });
+    return renderExchangeCard(exchange, {
+      demo,
+      locale: storedUiLocale(notification.languageCode),
+    });
   } catch (error) {
     if (error instanceof ExchangeNotFoundError) return undefined;
     throw error;

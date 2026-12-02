@@ -15,6 +15,11 @@ import type {
 } from '../../../src/application/exchanges/exchange-repository.js';
 import { ExchangeService } from '../../../src/application/exchanges/exchange-service.js';
 import type { UserRepository } from '../../../src/application/users/user-repository.js';
+import {
+  languageCodeOnUpsert,
+  uiLanguageCode,
+  type Locale,
+} from '../../../src/domain/users/ui-locale.js';
 import { UserService } from '../../../src/application/users/user-service.js';
 import type { BotContext } from '../../../src/telegram/bot/context.js';
 import { createBot } from '../../../src/telegram/bot/create-bot.js';
@@ -180,11 +185,24 @@ export class InMemoryUserRepository implements UserRepository {
     const existing = this.users.get(key);
     const user: UserRecord = {
       id: existing?.id ?? `user-${key}`,
-      ...profile,
+      telegramId: profile.telegramId,
+      username: profile.username,
+      firstName: profile.firstName,
+      languageCode: languageCodeOnUpsert(existing?.languageCode ?? null, profile.languageCode),
       botBlockedAt: null,
     };
     this.users.set(key, user);
     return Promise.resolve(user);
+  }
+
+  setUiLocale(userId: string, locale: Locale): Promise<UserRecord> {
+    for (const [key, user] of this.users) {
+      if (user.id !== userId) continue;
+      const next = { ...user, languageCode: uiLanguageCode(locale) };
+      this.users.set(key, next);
+      return Promise.resolve(next);
+    }
+    return Promise.reject(new Error('User not found'));
   }
 }
 
@@ -268,7 +286,12 @@ export class BotHarness {
     return this.updateId;
   }
 
-  async sendText(userId: number, text: string, chatType = 'private'): Promise<void> {
+  async sendText(
+    userId: number,
+    text: string,
+    chatType = 'private',
+    languageCode?: string,
+  ): Promise<void> {
     const entities = text.startsWith('/')
       ? [{ type: 'bot_command' as const, offset: 0, length: text.split(' ')[0]?.length ?? 0 }]
       : undefined;
@@ -278,7 +301,12 @@ export class BotHarness {
         message_id: this.nextId(),
         date: 0,
         chat: { id: userId, type: chatType, first_name: 'Tester' } as never,
-        from: { id: userId, is_bot: false, first_name: 'Tester' },
+        from: {
+          id: userId,
+          is_bot: false,
+          first_name: 'Tester',
+          ...(languageCode !== undefined ? { language_code: languageCode } : {}),
+        },
         text,
         ...(entities ? { entities } : {}),
       },

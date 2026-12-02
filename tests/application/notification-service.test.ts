@@ -95,6 +95,7 @@ function claimed(id: string, overrides: Partial<ClaimedNotification> = {}): Clai
     attempts: 1,
     telegramId: 42n,
     botBlockedAt: null,
+    languageCode: null,
     ...overrides,
   };
 }
@@ -135,12 +136,12 @@ describe('NotificationService', () => {
       {
         chatId: 42n,
         text: [
-          '💳 Обмен USDT → BTC',
+          '💳 Exchange USDT → BTC',
           '',
-          `Заявка: ${validPayload.exchangeId.slice(-8)}`,
+          `Order: ${validPayload.exchangeId.slice(-8)}`,
           '',
-          'Видим ваш платёж.',
-          'Средства будут зачислены в течение короткого времени.',
+          'We see your payment.',
+          'The funds will be credited shortly.',
         ].join('\n'),
       },
       { signal: expect.any(AbortSignal) as AbortSignal },
@@ -149,7 +150,7 @@ describe('NotificationService', () => {
 
   it('после финала отправляет вторым сообщением квитанцию и не кладёт её в outbox', async () => {
     repository.claimable = [claimed('n1', { payload: { ...validPayload, toStatus: 'FINISHED' } })];
-    const followUp = vi.fn(() => Promise.resolve({ text: '<b>Квитанция</b>', html: true }));
+    const followUp = vi.fn(() => Promise.resolve({ text: '<b>Receipt</b>', html: true }));
     service = new NotificationService({
       repository,
       sender: { send },
@@ -165,11 +166,11 @@ describe('NotificationService', () => {
     expect(followUp).toHaveBeenCalledOnce();
     expect(send).toHaveBeenNthCalledWith(
       2,
-      { chatId: 42n, text: '<b>Квитанция</b>', html: true },
+      { chatId: 42n, text: '<b>Receipt</b>', html: true },
       { signal: expect.any(AbortSignal) as AbortSignal },
     );
     expect(repository.marks.get('n1')).toEqual({ kind: 'sent' });
-    expect(JSON.stringify(repository.claimable)).not.toContain('Квитанция');
+    expect(JSON.stringify(repository.claimable)).not.toContain('Receipt');
   });
 
   it('освобождает зависшие записи с учётом lock TTL и лимита попыток', async () => {
